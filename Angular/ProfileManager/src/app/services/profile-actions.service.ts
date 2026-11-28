@@ -16,7 +16,9 @@ export class ProfileActionsService {
   /** `view` and `edit` open the drawer; `delete` asks first, then deletes with a short Undo. */
   userActionEvent(userActionType: ToolbarAction, profileId: string | null): void {
     if (userActionType === 'delete') {
-      void this.deleteProfile(profileId!);
+      if (profileId) {
+        void this.deleteProfile(profileId);
+      }
       return;
     }
     this.profiles.openDrawer(userActionType, profileId);

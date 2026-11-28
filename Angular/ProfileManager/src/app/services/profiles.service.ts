@@ -1,4 +1,5 @@
 import {
+  ErrorHandler,
   Service,
   computed,
   WritableSignal,
@@ -50,6 +51,7 @@ export interface DuplicateOwner {
 export class ProfilesService {
   private authService = inject(AuthService);
   private firestore = inject(FIRESTORE);
+  private errorHandler = inject(ErrorHandler);
 
   private profilesCollection = collection(this.firestore, 'profiles');
 
@@ -551,7 +553,8 @@ export class ProfilesService {
     this.pendingDeletes.set(id, { ...pending, timer: null });
     try {
       await deleteDoc(doc(this.firestore, 'profiles', id));
-    } catch {
+    } catch (error) {
+      this.errorHandler.handleError(error);
       this.pendingDeletes.delete(id);
       onFailed();
       // The row comes back on the reload (and the total is recounted).
@@ -701,7 +704,9 @@ export class ProfilesService {
         if (!other) return undefined;
         const data = other.data();
         return { name: String(data['name'] ?? ''), matrimonyId: String(data['matrimonyId'] ?? '') };
-      } catch {
+      } catch (error) {
+        // A failed check must not block saving, but the cause should not vanish.
+        this.errorHandler.handleError(error);
         return undefined;
       }
     };

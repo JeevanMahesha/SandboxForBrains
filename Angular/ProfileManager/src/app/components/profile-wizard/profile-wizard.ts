@@ -33,10 +33,7 @@ import { Comment, ProfileDetail } from '../../models/profile.model';
 import { ProfilesService } from '../../services/profiles.service';
 import { toCanonicalMobileNumber } from '../../utils/mobile-number.util';
 import { createProfileForm, DEFAULT_PROFILE_STATUS } from '../profile/profile-form';
-import {
-  FieldGroup,
-  ProfileFormFieldsComponent,
-} from '../profile/profile-form-fields/profile-form-fields';
+import { FieldGroup, ProfileFormFields } from '../profile/profile-form-fields/profile-form-fields';
 import { ProfileAvatar } from '../shared/profile-avatar/profile-avatar';
 import { ScoreRing } from '../shared/score-ring/score-ring';
 
@@ -78,7 +75,7 @@ const STEPS: readonly WizardStep[] = [
     HlmSpinner,
     ...HlmFieldImports,
     ...HlmIconImports,
-    ProfileFormFieldsComponent,
+    ProfileFormFields,
   ],
   templateUrl: './profile-wizard.html',
   providers: [

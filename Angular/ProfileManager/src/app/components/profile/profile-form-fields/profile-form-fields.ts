@@ -35,7 +35,7 @@ export type FieldGroup = 'contact' | 'astro' | 'age' | 'place';
   templateUrl: './profile-form-fields.html',
   host: { class: 'flex flex-col gap-4' },
 })
-export class ProfileFormFieldsComponent {
+export class ProfileFormFields {
   readonly profileDetailForm = input.required<FieldTree<ProfileDetail>>();
   /** Limits which field groups render (default: all, as in the edit drawer). */
   readonly groups = input<readonly FieldGroup[] | null>(null);

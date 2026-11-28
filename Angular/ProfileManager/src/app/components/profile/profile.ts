@@ -54,7 +54,7 @@ import { ViewportService } from '../../services/viewport.service';
 import { ProfileAvatar } from '../shared/profile-avatar/profile-avatar';
 import { ScoreRing } from '../shared/score-ring/score-ring';
 import { StatusMenu } from '../shared/status-menu/status-menu';
-import { ProfileFormFieldsComponent } from './profile-form-fields/profile-form-fields';
+import { ProfileFormFields } from './profile-form-fields/profile-form-fields';
 import { createProfileForm } from './profile-form';
 
 @Component({
@@ -76,7 +76,7 @@ import { createProfileForm } from './profile-form';
     ...HlmTabsImports,
     HlmSpinner,
     HlmSkeleton,
-    ProfileFormFieldsComponent,
+    ProfileFormFields,
     StatusMenu,
   ],
   templateUrl: './profile.html',

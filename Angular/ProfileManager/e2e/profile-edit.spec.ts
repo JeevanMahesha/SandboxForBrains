@@ -264,3 +264,41 @@ test.describe('duplicates when editing', () => {
     await expect(page.getByText('Profile updated successfully')).toHaveCount(0);
   });
 });
+
+test.describe('drawer state resets on close', () => {
+  test('reopening starts on the Details tab, not the Notes tab it was closed on', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    await seedProfiles([makeProfile(0)]);
+    await loginAsAdmin();
+
+    await openProfileDrawer(page, 'Edit');
+    await openNotesTab(page);
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByRole('heading', { name: 'Edit Profile' })).toBeHidden();
+
+    await openProfileDrawer(page, 'Edit');
+    await expect(page.getByRole('tab', { name: 'Details' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  });
+
+  test('a quick note that was typed but not added is gone when the drawer is reopened', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    await seedProfiles([makeProfile(0)]);
+    await loginAsAdmin();
+
+    await openProfileDrawer(page, 'View');
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('#quick-note').fill('Half-typed thought');
+    await dialog.locator('hlm-sheet-footer').getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toBeHidden();
+
+    await openProfileDrawer(page, 'View');
+    await expect(page.getByRole('dialog').locator('#quick-note')).toHaveValue('');
+  });
+});

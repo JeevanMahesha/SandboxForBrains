@@ -8,6 +8,7 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   resource,
   signal,
   untracked,
@@ -121,6 +122,8 @@ export class Profile {
     save: (profileData) => this.updateProfile(profileData),
     // Only an ID or number changed from the stored profile is checked, and never against itself.
     original: () => this.profileResource.value(),
+    // The form model follows the loaded profile (a linkedSignal inside the form).
+    source: () => this.profileResource.value(),
     findDuplicates: (criteria) =>
       this.profileService.findDuplicates({
         ...criteria,
@@ -143,7 +146,10 @@ export class Profile {
   }
 
   /** Edit mode splits the form into two tabs; the form state is shared, so nothing is lost. */
-  readonly editTab = signal<'details' | 'notes'>('details');
+  readonly editTab = linkedSignal<'open' | 'closed', 'details' | 'notes'>({
+    source: this.isOpened,
+    computation: () => 'details',
+  });
   readonly noteCount = computed(() => this.profileDetailForm.comments().value().length);
   /** True when a Details field is invalid and its error is visible (touched). */
   readonly detailsHasError = computed(() => {
@@ -162,7 +168,10 @@ export class Profile {
   });
 
   /** View-mode quick note (saved straight away, without entering edit mode). */
-  readonly quickNote = signal('');
+  readonly quickNote = linkedSignal<'open' | 'closed', string>({
+    source: this.isOpened,
+    computation: () => '',
+  });
   readonly noteSaving = signal(false);
   private readonly quickNoteInput = viewChild<ElementRef<HTMLInputElement>>('quickNoteInput');
 
@@ -178,23 +187,18 @@ export class Profile {
 
   constructor() {
     // Start from a blank form whenever the drawer closes, so nothing from a previous profile
-    // reappears next time it opens.
+    // reappears next time it opens. (The quick note and the tab reset themselves: they are
+    // linkedSignals of the open state. Resetting the form is a side effect on the form's
+    // touched/dirty state, so it stays an effect.)
     effect(() => {
       if (this.profileService.drawerState().isOpen === 'closed') {
-        untracked(() => {
-          this.shared.resetForm();
-          this.quickNote.set('');
-          this.editTab.set('details');
-        });
+        untracked(() => this.shared.resetForm());
       }
     });
 
     effect(() => {
       const profileDetail = this.profileResource.value();
       const profileError = this.profileResource.error();
-      if (profileDetail) {
-        this.shared.profileDetail.set(profileDetail);
-      }
       if (profileError) {
         toast.error('Failed to fetch profile');
         this.closeDrawer();

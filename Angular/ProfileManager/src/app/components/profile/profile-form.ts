@@ -1,4 +1,4 @@
-import { computed, effect, signal, untracked } from '@angular/core';
+import { computed, effect, linkedSignal, signal, untracked } from '@angular/core';
 import {
   disabled,
   form,
@@ -38,6 +38,12 @@ export interface ProfileFormOptions {
   original?: () => ProfileDetail | null | undefined;
   /** Called when a check finds a duplicate, so the host can reveal the offending field. */
   onDuplicate?: () => void;
+  /**
+   * The stored profile to show. The form model follows it: each newly loaded profile replaces the
+   * model (discarding edits, as a fresh load should), while an empty or not-yet-loaded source keeps
+   * what is there. Leave unset for a form that starts blank (the create wizard).
+   */
+  source?: () => ProfileDetail | null | undefined;
 }
 
 /** A duplicate found by `checkDuplicates`, tied to the exact value it was found for. */
@@ -71,7 +77,12 @@ export const blankProfile = (): ProfileDetail => ({
  */
 export function createProfileForm(options: ProfileFormOptions) {
   const isView = options.isView ?? (() => false);
-  const profileDetail = signal<ProfileDetail>(blankProfile());
+  // A linkedSignal rather than a signal plus an effect copying the loaded profile in: the model
+  // is correct in the same update as the load, with no frame where the form is still blank.
+  const profileDetail = linkedSignal<ProfileDetail | null | undefined, ProfileDetail>({
+    source: () => options.source?.(),
+    computation: (loaded, previous) => loaded ?? previous?.value ?? blankProfile(),
+  });
   const newComment = signal<string>('');
   // Duplicates found by the last check. Each is tied to the value it was found for, so the error
   // goes away by itself as soon as the user edits that field.
@@ -271,8 +282,12 @@ export function createProfileForm(options: ProfileFormOptions) {
     profileDetailForm().reset({ ...blankProfile(), comments: [] });
   }
 
+  // The three effects below reconcile the form model after the USER edits a field. They stay
+  // effects (not computed/linkedSignal) on purpose: each writes a different field of the same form
+  // model, and Signal Forms has no derived field, so a computed cannot own that value without
+  // splitting the model. They are skipped in view mode, where saved data is shown as-is.
+  //
   // Derive starMatchScore from the selected star; clear it when no star is selected.
-  // Skipped in view mode — saved data is displayed as-is.
   effect(() => {
     const star = profileDetailForm.star().value();
     untracked(() => {

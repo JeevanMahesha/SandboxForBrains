@@ -36,7 +36,7 @@ import { ProfilesEmptyState } from '../../shared/profiles-empty-state/profiles-e
 import { ProfileAvatar } from '../../shared/profile-avatar/profile-avatar';
 import { StatusMenu } from '../../shared/status-menu/status-menu';
 import { ScoreRing } from '../../shared/score-ring/score-ring';
-import { ProfileStatusEdgePipe } from '../profile-status-edge.pipe';
+import { ProfileStatusEdgePipe } from '../../../pipes/profile-status-edge.pipe';
 import { ProfileActionsService } from '../../../services/profile-actions.service';
 
 @Component({

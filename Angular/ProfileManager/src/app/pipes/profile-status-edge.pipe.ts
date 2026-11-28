@@ -1,6 +1,6 @@
 import { Pipe, PipeTransform } from '@angular/core';
-import { PROFILE_STATUS_STYLES } from '../../constant/common.const';
-import { ProfileDetail } from '../../models/profile.model';
+import { PROFILE_STATUS_STYLES } from '../constant/common.const';
+import { ProfileDetail } from '../models/profile.model';
 
 /** Classes for the absolutely positioned, status-coloured top edge of a profile card, derived from its status. */
 @Pipe({ name: 'profileStatusEdge' })

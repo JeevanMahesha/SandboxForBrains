@@ -10,6 +10,7 @@ import {
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { provideIcons } from '@ng-icons/core';
 import { lucideCheck, lucideChevronDown, lucideLoaderCircle } from '@ng-icons/lucide';
@@ -48,8 +49,10 @@ export class StatusMenu {
   private readonly profileService = inject(ProfilesService);
   private readonly errorHandler = inject(ErrorHandler);
   protected readonly mobile = inject(ViewportService).isMobile;
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+
+  /** The trigger button (one is rendered, phone sheet or desktop menu), to hand focus back to. */
+  private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
 
   readonly profileId = input.required<string>();
   readonly statusId = input.required<StatusId | null>();
@@ -113,7 +116,7 @@ export class StatusMenu {
     afterNextRender(
       () => {
         if (document.activeElement === document.body || document.activeElement === null) {
-          this.host.nativeElement.querySelector('button')?.focus();
+          this.trigger()?.nativeElement.focus();
         }
       },
       { injector: this.injector },

@@ -11,7 +11,6 @@ import {
   afterNextRender,
   Injector,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { FormRoot } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { provideIcons } from '@ng-icons/core';
@@ -68,7 +67,6 @@ const STEPS: readonly WizardStep[] = [
   selector: 'app-profile-wizard',
   imports: [
     FormRoot,
-    FormsModule,
     DatePipe,
     NgTemplateOutlet,
     RouterLink,
@@ -160,7 +158,7 @@ export default class ProfileWizard {
   }
 
   /** Gap between the layout viewport bottom and the on-screen keyboard, so the bar rides above it. */
-  private readonly actionBar = viewChild<ElementRef<HTMLElement>>('actionBar');
+  protected readonly keyboardInset = signal(0);
 
   constructor() {
     afterNextRender(() => {
@@ -171,8 +169,7 @@ export default class ProfileWizard {
           viewport.scale > 1.01
             ? 0
             : Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
-        const bar = this.actionBar()?.nativeElement;
-        if (bar) bar.style.bottom = `${Math.round(inset)}px`;
+        this.keyboardInset.set(Math.round(inset));
       };
       viewport.addEventListener('resize', update);
       viewport.addEventListener('scroll', update);

@@ -14,7 +14,6 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { FormRoot } from '@angular/forms/signals';
 import { provideIcons } from '@ng-icons/core';
 import {
@@ -62,7 +61,6 @@ import { createProfileForm } from './profile-form';
   selector: 'app-profile',
   imports: [
     FormRoot,
-    FormsModule,
     DatePipe,
     TimeAgoPipe,
     MobileUrlPipe,

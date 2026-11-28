@@ -296,12 +296,13 @@
                 <label hlmFieldLabel for="comment">Add a note</label>
                 <div class="flex gap-2">
                   <input
+                    #commentInput
                     hlmInput
                     id="comment"
                     class="w-full"
                     placeholder="Add a note"
-                    [ngModelOptions]="{ standalone: true }"
-                    [(ngModel)]="newComment"
+                    [value]="newComment()"
+                    (input)="newComment.set(commentInput.value)"
                     (keydown.enter)="$event.preventDefault(); addComment()"
                   />
                   <button type="button" hlmBtn [disabled]="!newComment()" (click)="addComment()">

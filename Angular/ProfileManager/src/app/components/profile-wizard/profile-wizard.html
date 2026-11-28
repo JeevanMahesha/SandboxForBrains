@@ -152,12 +152,13 @@
             <label hlmFieldLabel for="comment">Add a note</label>
             <div class="flex gap-2">
               <input
+                #commentInput
                 hlmInput
                 id="comment"
                 class="w-full"
                 placeholder="Add a note"
-                [ngModelOptions]="{ standalone: true }"
-                [(ngModel)]="newComment"
+                [value]="newComment()"
+                (input)="newComment.set(commentInput.value)"
                 (keydown.enter)="$event.preventDefault(); addComment()"
               />
               <button
@@ -297,10 +298,12 @@
     </button>
   }
 </ng-template>
+<!-- The on-screen keyboard height is only known at runtime, so it cannot be a class. -->
+<!-- eslint-disable-next-line @angular-eslint/template/no-inline-styles -->
 <div
-  #actionBar
   data-wizard-bar
   class="glass-strong fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"
+  [style.bottom.px]="keyboardInset()"
 >
   <ng-container [ngTemplateOutlet]="actions" />
 </div>

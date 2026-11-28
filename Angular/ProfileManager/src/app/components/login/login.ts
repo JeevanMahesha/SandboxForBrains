@@ -40,7 +40,7 @@ function loginErrorMessage(error: unknown): string {
   }
 }
 
-interface Login {
+interface LoginModel {
   email: string;
   password: string;
 }
@@ -61,7 +61,7 @@ interface Login {
   templateUrl: './login.html',
   providers: [provideIcons({ lucideEye, lucideEyeOff, lucideHeart, lucideLoaderCircle })],
 })
-export default class LoginComponent {
+export default class Login {
   private authService = inject(AuthService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
@@ -69,7 +69,7 @@ export default class LoginComponent {
   /** Inline sign-in failure, shown under the fields and cleared when the user edits or retries. */
   readonly loginError = signal<string | null>(null);
   private readonly passwordInput = viewChild<ElementRef<HTMLInputElement>>('passwordInput');
-  readonly loginModel = signal<Login>({
+  readonly loginModel = signal<LoginModel>({
     email: '',
     password: '',
   });

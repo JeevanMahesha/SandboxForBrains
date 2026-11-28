@@ -129,6 +129,12 @@ export const DISTRICT_LIST = {
   ],
 } as const;
 
+export type StateKey = keyof typeof DISTRICT_LIST;
+
+/** The cities of a state; none while no state (or an unknown one) is chosen. */
+export const citiesOf = (state: string | null | undefined): readonly string[] =>
+  DISTRICT_LIST[state as StateKey] ?? [];
+
 export const ZODIAC_LIST = {
   aries: {
     english: 'Aries',

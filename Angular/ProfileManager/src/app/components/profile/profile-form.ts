@@ -9,13 +9,13 @@ import {
   validate,
 } from '@angular/forms/signals';
 import {
-  DISTRICT_LIST,
   PROFILE_STATUS,
   PROFILE_STATUS_STYLES,
   STAR_SCORES,
   StarKey,
   ZODIAC_LIST,
   ZodiacKey,
+  citiesOf,
 } from '../../constant/common.const';
 import { Comment, ProfileDetail } from '../../models/profile.model';
 import type { DuplicateOwner } from '../../services/profiles.service';
@@ -218,9 +218,7 @@ export function createProfileForm(options: ProfileFormOptions) {
     return zodiac ? ((ZODIAC_LIST[zodiac as ZodiacKey]?.stars as readonly string[]) ?? []) : [];
   });
 
-  const cityList = computed(
-    () => DISTRICT_LIST[profileDetail().state as keyof typeof DISTRICT_LIST] as unknown as string[],
-  );
+  const cityList = computed(() => citiesOf(profileDetail().state));
 
   const profileStatusLabel = computed(() => {
     const id = profileDetailForm.profileStatusId().value() as keyof typeof PROFILE_STATUS | null;
@@ -317,7 +315,7 @@ export function createProfileForm(options: ProfileFormOptions) {
     profileDetailForm.state().value();
     untracked(() => {
       const currentCity = profileDetailForm.city().value();
-      if (currentCity && !(cityList() ?? []).includes(currentCity)) {
+      if (currentCity && !cityList().includes(currentCity)) {
         profileDetailForm.city().value.set(null);
       }
     });

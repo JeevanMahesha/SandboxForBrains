@@ -12,7 +12,7 @@ type StatusKey = keyof typeof PROFILE_STATUS;
   selector: 'app-status-chips',
   templateUrl: './status-chips.html',
 })
-export default class StatusChips {
+export class StatusChips {
   readonly profileStatus = input.required<FieldTree<StatusKey | null, string, 'writable'>>();
 
   protected readonly chipClass =

@@ -42,8 +42,8 @@ import { ProfilesService } from '../../services/profiles.service';
 import { ThemeService } from '../../services/theme.service';
 import { StarMatch } from '../star-match/star-match';
 import { ZodiacSigns } from '../zodiac-signs/zodiac-signs';
-import FilterSelects from './filter-selects/filter-selects';
-import StatusChips from './status-chips/status-chips';
+import { FilterSelects } from './filter-selects/filter-selects';
+import { StatusChips } from './status-chips/status-chips';
 
 type StatusKey = keyof typeof PROFILE_STATUS;
 

@@ -1,7 +1,7 @@
 import { Service, inject } from '@angular/core';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { firstValueFrom } from 'rxjs';
-import ConfirmDialog, { ConfirmDialogContext } from '../components/confirm-dialog/confirm-dialog';
+import { ConfirmDialog, ConfirmDialogContext } from '../components/confirm-dialog/confirm-dialog';
 
 export interface ConfirmOptions extends ConfirmDialogContext {
   /**

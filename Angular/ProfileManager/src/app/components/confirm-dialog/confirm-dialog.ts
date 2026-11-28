@@ -44,7 +44,7 @@ export interface ConfirmDialogContext {
   `,
   host: { class: 'contents' },
 })
-export default class ConfirmDialog {
+export class ConfirmDialog {
   private readonly dialogRef = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   private readonly context = injectBrnDialogContext<ConfirmDialogContext>();
 

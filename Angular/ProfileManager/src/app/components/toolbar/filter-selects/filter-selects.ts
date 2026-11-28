@@ -8,7 +8,7 @@ import { STAR_SCORES } from '../../../constant/common.const';
   imports: [FormField, ...HlmSelectImports],
   templateUrl: './filter-selects.html',
 })
-export default class FilterSelects {
+export class FilterSelects {
   /** Trigger id; the toolbar row and the phone sheet both render this, so each passes its own. */
   readonly triggerId = input('star_match_filter');
   readonly starMatchScore = input.required<FieldTree<number | null, string, 'writable'>>();

@@ -26,7 +26,7 @@ import { ProfilesListMobileView } from './profiles-list-mobile-view/profiles-lis
 })
 export default class ProfilesList {
   readonly profileService = inject(ProfilesService);
-  readonly profiles: Resource<ProfileDetail[]>;
+  readonly profiles: Resource<ProfileDetail[]> = this.profileService.profiles;
   readonly isOpened = computed(() => this.profileService.drawerState().isOpen);
 
   /** value() throws while the resource is in the error state, so guard it. */
@@ -50,19 +50,15 @@ export default class ProfilesList {
     return `${total} ${total === 1 ? 'profile' : 'profiles'}`;
   });
 
-  constructor() {
-    this.profiles = this.profileService.profiles;
-  }
-
   retry(): void {
     this.profileService.refreshProfiles();
   }
 
   onPageChange(page: number): void {
-    this.profileService.pageState.update((s) => ({ ...s, pageIndex: page - 1 }));
+    this.profileService.setPage(page);
   }
 
   onPageSizeChange(size: number): void {
-    this.profileService.pageState.update(() => ({ pageIndex: 0, pageSize: size }));
+    this.profileService.setPageSize(size);
   }
 }

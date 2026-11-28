@@ -206,7 +206,7 @@ export class Profile {
         // Deleted elsewhere (another tab/session) while the list was stale.
         toast.error('Profile not found');
         this.closeDrawer();
-        this.profileService.profiles.reload();
+        this.profileService.reloadPage();
       }
     });
   }

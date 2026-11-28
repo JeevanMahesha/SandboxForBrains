@@ -89,17 +89,23 @@ export class ProfilesService {
   /**
    * Back to the first page whenever the filters change. A linkedSignal makes that part of the same
    * update as the filter change, so the resource never sees (new filter, old page) and fires a
-   * throwaway load in between. Still writable: the pager and refreshAfterDelete set it directly.
+   * throwaway load in between. Only this service writes it (`setPage`, `setPageSize` and the
+   * delete flow); components read the read-only `pageState`.
    */
-  readonly pageState = linkedSignal<SortOption, { pageIndex: number; pageSize: number }>({
+  private readonly writablePageState = linkedSignal<
+    SortOption,
+    { pageIndex: number; pageSize: number }
+  >({
     source: this.filterOptions,
     computation: (_filter, previous) => ({
       pageIndex: 0,
       pageSize: previous?.value.pageSize ?? 12,
     }),
   });
+  readonly pageState = this.writablePageState.asReadonly();
 
-  readonly totalCount = signal<number>(0);
+  private readonly writableTotalCount = signal<number>(0);
+  readonly totalCount = this.writableTotalCount.asReadonly();
 
   private cursorCache = new Map<number, QueryDocumentSnapshot | null>();
   private lastFilterKey = '';
@@ -129,11 +135,12 @@ export class ProfilesService {
    */
   private matchesMayBeStale = false;
 
-  readonly drawerState = signal<{
+  private readonly writableDrawerState = signal<{
     isOpen: BrnDialogState;
     actionType: ToolbarAction | null;
     selectedProfileId: string | null;
   }>({ isOpen: 'closed', actionType: null, selectedProfileId: null });
+  readonly drawerState = this.writableDrawerState.asReadonly();
 
   constructor() {
     // This service outlives the session, so drop everything tied to the signed-in user (filters,
@@ -151,14 +158,14 @@ export class ProfilesService {
     this.pendingDeletes.forEach(({ timer }) => timer !== null && clearTimeout(timer));
     this.pendingDeletes.clear();
     this.clearFilters();
-    this.pageState.set({ pageIndex: 0, pageSize: 12 });
+    this.writablePageState.set({ pageIndex: 0, pageSize: 12 });
     this.cursorCache.clear();
     this.lastFilterKey = '';
-    this.totalCount.set(0);
+    this.writableTotalCount.set(0);
     this.closeDrawer();
   }
 
-  profiles = resource<
+  private readonly profilesResource = resource<
     ProfileDetail[],
     { filter: SortOption; page: { pageIndex: number; pageSize: number } } | undefined
   >({
@@ -202,7 +209,7 @@ export class ProfilesService {
       // count or page is retried by the next load instead of leaving a stale total behind.
       if (!abortSignal.aborted) {
         this.cursorCache = cursors;
-        this.totalCount.set(total);
+        this.writableTotalCount.set(total);
         this.lastFilterKey = filterKey;
       }
 
@@ -211,6 +218,24 @@ export class ProfilesService {
         .map((profile) => this.withStatusDisplay(profile));
     },
   });
+
+  /** The loaded page for the list views to read. Only this service loads, edits or reloads it. */
+  readonly profiles = this.profilesResource.asReadonly();
+
+  /** Re-reads the current page, keeping the total and the page cursors. */
+  reloadPage(): void {
+    this.profilesResource.reload();
+  }
+
+  /** 1-based page number from the pager. */
+  setPage(page: number): void {
+    this.writablePageState.update((state) => ({ ...state, pageIndex: page - 1 }));
+  }
+
+  /** A new page size starts again from the first page. */
+  setPageSize(pageSize: number): void {
+    this.writablePageState.set({ pageIndex: 0, pageSize });
+  }
 
   /** Adds the derived status label and badge colour used by the list views. */
   private withStatusDisplay(profile: ProfileDetail): ProfileDetail {
@@ -387,8 +412,8 @@ export class ProfilesService {
 
   /** A profile of the currently loaded list (what the user is looking at), if it is in there. */
   findLoadedProfile(id: string): ProfileDetail | undefined {
-    return this.profiles.hasValue()
-      ? this.profiles.value().find((profile) => String(profile.id) === id)
+    return this.profilesResource.hasValue()
+      ? this.profilesResource.value().find((profile) => String(profile.id) === id)
       : undefined;
   }
 
@@ -401,7 +426,7 @@ export class ProfilesService {
   refreshProfiles(): void {
     this.lastFilterKey = '';
     this.matchesMayBeStale = false;
-    this.profiles.reload();
+    this.profilesResource.reload();
   }
 
   /**
@@ -415,7 +440,7 @@ export class ProfilesService {
     if (this.matchesMayBeStale) {
       this.refreshProfiles();
     } else {
-      this.profiles.reload();
+      this.profilesResource.reload();
     }
   }
 
@@ -450,7 +475,7 @@ export class ProfilesService {
     // already excludes this delete (adjusted when it was confirmed), so there is no recount.
     this.dropCursorsAfter(deletedPageIndex);
     if (!this.stepBackIfPastLastPage()) {
-      this.profiles.reload();
+      this.profilesResource.reload();
     }
   }
 
@@ -462,7 +487,7 @@ export class ProfilesService {
       return false;
     }
     // Changing the page re-runs the loader, which reuses the adjusted total.
-    this.pageState.update((state) => ({ ...state, pageIndex: lastPageIndex }));
+    this.writablePageState.update((state) => ({ ...state, pageIndex: lastPageIndex }));
     return true;
   }
 
@@ -487,10 +512,10 @@ export class ProfilesService {
     );
     this.pendingDeletes.set(id, { timer, profile, pageIndex: this.pageState().pageIndex });
 
-    if (this.profiles.hasValue()) {
-      this.profiles.value.update((rows) => rows.filter((row) => String(row.id) !== id));
+    if (this.profilesResource.hasValue()) {
+      this.profilesResource.value.update((rows) => rows.filter((row) => String(row.id) !== id));
     }
-    this.totalCount.update((total) => Math.max(0, total - 1));
+    this.writableTotalCount.update((total) => Math.max(0, total - 1));
     this.stepBackIfPastLastPage();
 
     return { undo: () => this.undoDelete(id) };
@@ -512,9 +537,9 @@ export class ProfilesService {
       return true;
     }
     if (this.matchesFilter(pending.profile, this.filterOptions())) {
-      this.totalCount.update((total) => total + 1);
+      this.writableTotalCount.update((total) => total + 1);
     }
-    this.profiles.reload();
+    this.profilesResource.reload();
     return true;
   }
 
@@ -565,8 +590,8 @@ export class ProfilesService {
     // document id (derived), and createdAt/updatedAt (immutable creation time, server-set
     // update time). Sending them persisted a stray `id` and rewrote createdAt on every edit.
     const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...fields } = profileData;
-    const previous = this.profiles.hasValue()
-      ? this.profiles.value().find((row) => String(row.id) === id)
+    const previous = this.profilesResource.hasValue()
+      ? this.profilesResource.value().find((row) => String(row.id) === id)
       : undefined;
     const docRef = doc(this.firestore, 'profiles', id);
     await updateDoc(docRef, { ...fields, updatedAt: serverTimestamp() });
@@ -604,8 +629,8 @@ export class ProfilesService {
    * previous id (it bumps `updatedAt` again, as the app keeps no history).
    */
   async updateProfileStatus(id: string, statusId: keyof typeof PROFILE_STATUS): Promise<void> {
-    const previous = this.profiles.hasValue()
-      ? (this.profiles.value().find((p) => String(p.id) === id)?.profileStatusId ?? null)
+    const previous = this.profilesResource.hasValue()
+      ? (this.profilesResource.value().find((p) => String(p.id) === id)?.profileStatusId ?? null)
       : null;
     this.setRowStatus(id, statusId);
     try {
@@ -620,8 +645,8 @@ export class ProfilesService {
   }
 
   private setRowStatus(id: string, statusId: keyof typeof PROFILE_STATUS): void {
-    if (!this.profiles.hasValue()) return;
-    this.profiles.value.update((rows) =>
+    if (!this.profilesResource.hasValue()) return;
+    this.profilesResource.value.update((rows) =>
       rows.map((row) =>
         String(row.id) === id ? this.withStatusDisplay({ ...row, profileStatusId: statusId }) : row,
       ),
@@ -697,7 +722,7 @@ export class ProfilesService {
   }
 
   openDrawer(actionType: ToolbarAction, profileId: string | null): void {
-    this.drawerState.set({
+    this.writableDrawerState.set({
       isOpen: 'open',
       actionType,
       selectedProfileId: profileId,
@@ -705,7 +730,7 @@ export class ProfilesService {
   }
 
   closeDrawer(): void {
-    this.drawerState.set({ isOpen: 'closed', actionType: null, selectedProfileId: null });
+    this.writableDrawerState.set({ isOpen: 'closed', actionType: null, selectedProfileId: null });
   }
 
   private mapDocToProfile(doc: QueryDocumentSnapshot | DocumentSnapshot): ProfileDetail {

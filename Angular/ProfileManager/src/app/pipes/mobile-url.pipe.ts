@@ -1,6 +1,6 @@
 import { Pipe, PipeTransform } from '@angular/core';
 
-@Pipe({ name: 'mobileUrl', standalone: true, pure: true })
+@Pipe({ name: 'mobileUrl' })
 export class MobileUrlPipe implements PipeTransform {
   transform(mobileNumber: string, type: 'tel' | 'whatsapp'): string {
     // Stored numbers are always "+91XXXXXXXXXX", so the digits already carry the country code.

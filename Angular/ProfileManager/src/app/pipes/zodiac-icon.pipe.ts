@@ -1,7 +1,7 @@
 import { Pipe, PipeTransform } from '@angular/core';
 import { ZodiacKey } from '../constant/common.const';
 
-@Pipe({ name: 'zodiacIcon', standalone: true, pure: true })
+@Pipe({ name: 'zodiacIcon' })
 export class ZodiacIconPipe implements PipeTransform {
   transform(zodiacSign: ZodiacKey | null): string {
     if (!zodiacSign) return 'lucideStar';

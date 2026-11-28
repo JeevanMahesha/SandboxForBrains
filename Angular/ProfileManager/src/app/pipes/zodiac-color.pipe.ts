@@ -18,7 +18,7 @@ const ZODIAC_COLORS: Record<ZodiacKey, string> = {
   pisces: 'text-teal-600 dark:text-teal-400',
 };
 
-@Pipe({ name: 'zodiacColor', standalone: true, pure: true })
+@Pipe({ name: 'zodiacColor' })
 export class ZodiacColorPipe implements PipeTransform {
   transform(zodiacSign: ZodiacKey | null): string {
     return zodiacSign ? (ZODIAC_COLORS[zodiacSign] ?? '') : '';

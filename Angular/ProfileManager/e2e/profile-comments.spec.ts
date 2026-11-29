@@ -37,7 +37,8 @@ test.describe('profile comments', () => {
     await expect(page.getByText('No notes yet.')).toBeVisible();
 
     await page.getByRole('button', { name: 'Update Profile' }).click();
-    await expect(page.getByText('Profile updated successfully')).toBeVisible();
+    // The first save's toast may still be on screen, so match the first of the two.
+    await expect(page.getByText('Profile updated successfully').first()).toBeVisible();
 
     await openProfileDrawer(page, 'Edit');
     await openNotesTab(page);

@@ -83,12 +83,12 @@
                 [class]="`grid size-8 shrink-0 place-items-center rounded-full border text-sm font-bold ${
                   $index === stepIndex()
                     ? 'bg-gradient-brand text-primary-foreground border-transparent'
-                    : stepProgress()[$index].complete
+                    : stepProgress()[$index]?.complete
                       ? 'border-transparent bg-success/20 text-success'
                       : 'glass'
                 }`"
               >
-                @if (stepProgress()[$index].complete) {
+                @if (stepProgress()[$index]?.complete) {
                   <ng-icon name="lucideCheck" size="14" />
                 } @else {
                   {{ $index + 1 }}
@@ -98,7 +98,7 @@
                 <span class="block text-sm font-semibold">{{ s.title }}</span>
                 <span class="text-muted-foreground block text-xs">{{ s.hint }}</span>
                 <span class="text-muted-foreground block text-xs">
-                  {{ stepProgress()[$index].done }} of {{ stepProgress()[$index].total }} required
+                  {{ stepProgress()[$index]?.done }} of {{ stepProgress()[$index]?.total }} required
                   fields done
                 </span>
               </span>
@@ -135,7 +135,7 @@
       <p class="text-muted-foreground -mt-3 text-xs">
         <span class="text-destructive" aria-hidden="true">*</span> required
         <span class="lg:hidden">
-          · {{ stepProgress()[stepIndex()].done }} of {{ stepProgress()[stepIndex()].total }}
+          · {{ stepProgress()[stepIndex()]?.done }} of {{ stepProgress()[stepIndex()]?.total }}
           required fields done
         </span>
       </p>

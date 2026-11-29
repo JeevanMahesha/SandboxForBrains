@@ -54,7 +54,7 @@ const REQUIRED_MARKS =
 const STAR_HELPER =
   "[&_[data-slot=field]:has(hlm-select[id^=star]_[role=combobox]:disabled)]:after:content-['Choose_a_zodiac_sign_first'] [&_[data-slot=field]:has(hlm-select[id^=star]_[role=combobox]:disabled)]:after:text-sm [&_[data-slot=field]:has(hlm-select[id^=star]_[role=combobox]:disabled)]:after:text-muted-foreground";
 
-const STEPS: readonly WizardStep[] = [
+const STEPS: readonly [WizardStep, ...WizardStep[]] = [
   { title: 'Contact', hint: 'Name, phone, ID', groups: ['contact'] },
   { title: 'Horoscope', hint: 'Zodiac, star, age', groups: ['astro', 'age'] },
   { title: 'Location & notes', hint: 'State, city, notes', groups: ['place'] },
@@ -95,7 +95,7 @@ export default class ProfileWizard {
   readonly formClass = `glass-strong flex min-w-0 flex-col gap-5 rounded-3xl p-5 md:p-7 ${REQUIRED_MARKS} ${STAR_HELPER}`;
   readonly NOT_SPECIFIED = NOT_SPECIFIED_LABEL;
   readonly stepIndex = signal(0);
-  readonly step = computed(() => STEPS[this.stepIndex()]);
+  readonly step = computed(() => STEPS[this.stepIndex()] ?? STEPS[0]);
   readonly isLastStep = computed(() => this.stepIndex() === STEPS.length - 1);
   readonly progressWidth = computed(() => ['w-1/3', 'w-2/3', 'w-full'][this.stepIndex()]);
 

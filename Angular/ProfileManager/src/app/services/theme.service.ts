@@ -45,7 +45,7 @@ export class ThemeService {
   /** Cycle through system → light → dark → system. */
   cyclePreference(): void {
     const order: ThemePreference[] = ['system', 'light', 'dark'];
-    const next = order[(order.indexOf(this.preference()) + 1) % order.length];
+    const next = order[(order.indexOf(this.preference()) + 1) % order.length] ?? 'system';
     this.preference.set(next);
   }
 

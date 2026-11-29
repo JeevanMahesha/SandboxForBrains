@@ -32,7 +32,7 @@
         @for (option of options; track option.id) {
           <button
             type="button"
-            class="hover:bg-accent focus-visible:bg-accent flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left text-base outline-none"
+            class="hover:bg-accent focus-visible:bg-accent flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-base outline-none"
             [attr.aria-current]="option.id === statusId() ? 'true' : null"
             (click)="choose(option.id)"
           >

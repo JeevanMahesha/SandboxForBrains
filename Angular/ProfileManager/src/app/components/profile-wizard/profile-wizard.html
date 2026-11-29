@@ -177,7 +177,7 @@
           @if (profileDetailForm.comments().value().length) {
             <div class="flex flex-col gap-2">
               @for (comment of profileDetailForm.comments().value(); track $index) {
-                <div class="bg-muted/40 space-y-1 rounded-md border p-3 text-sm">
+                <div class="bg-muted/40 space-y-1 rounded-lg border p-3 text-sm">
                   <div class="flex items-center justify-between gap-2">
                     <p class="text-muted-foreground text-xs">
                       {{ comment.createDateAndTime | date: 'dd/MMM/yy HH:mm' }}
@@ -213,7 +213,7 @@
 
     <!-- Desktop: live preview -->
     <aside
-      class="glass sticky top-6 hidden flex-col gap-4 self-start rounded-3xl p-5 lg:flex"
+      class="glass sticky top-6 hidden flex-col gap-4 self-start rounded-2xl p-5 lg:flex"
       aria-label="Live preview"
     >
       <p class="section-label">Live preview</p>

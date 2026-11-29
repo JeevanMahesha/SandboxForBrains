@@ -315,7 +315,7 @@
               @if (profileDetailForm.comments().value().length) {
                 <div class="flex flex-col gap-2">
                   @for (comment of profileDetailForm.comments().value(); track $index) {
-                    <div class="rounded-md border bg-muted/40 p-3 text-sm space-y-1">
+                    <div class="rounded-lg border bg-muted/40 p-3 text-sm space-y-1">
                       <div class="flex items-center justify-between gap-2">
                         <p class="text-xs text-muted-foreground">
                           {{ comment.createDateAndTime | date: 'dd/MMM/yy HH:mm' }}

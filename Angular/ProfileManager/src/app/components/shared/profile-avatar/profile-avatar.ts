@@ -6,10 +6,9 @@ import { Component, computed, input } from '@angular/core';
   template: `{{ initials() }}`,
   host: {
     class:
-      'bg-gradient-brand text-primary-foreground inline-grid shrink-0 place-items-center font-semibold',
+      'bg-gradient-brand text-primary-foreground inline-grid shrink-0 place-items-center rounded-lg font-semibold',
     '[style.width.px]': 'size()',
     '[style.height.px]': 'size()',
-    '[style.border-radius.px]': 'size() * 0.3',
     '[style.font-size.px]': 'size() * 0.36',
     '[attr.aria-hidden]': 'true',
   },

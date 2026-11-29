@@ -92,7 +92,7 @@ export default class ProfileWizard {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly steps = STEPS;
-  readonly formClass = `glass-strong flex min-w-0 flex-col gap-5 rounded-3xl p-5 md:p-7 ${REQUIRED_MARKS} ${STAR_HELPER}`;
+  readonly formClass = `glass-strong flex min-w-0 flex-col gap-5 rounded-2xl p-5 md:p-7 ${REQUIRED_MARKS} ${STAR_HELPER}`;
   readonly NOT_SPECIFIED = NOT_SPECIFIED_LABEL;
   readonly stepIndex = signal(0);
   readonly step = computed(() => STEPS[this.stepIndex()] ?? STEPS[0]);

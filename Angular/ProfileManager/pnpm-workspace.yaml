@@ -9,7 +9,7 @@ allowBuilds:
   re2: true
 # @firebase/firestore pins @grpc/grpc-js to ~1.9 (vulnerable, GHSA-m9gg-hp2v-232j and
 # GHSA-f596-whhp-79r4, patched in 1.13.6) and its latest release still does. Only Node code
-# paths (the rules tests) load it; the browser bundle uses the WebChannel transport.
+# paths (the rules tests) load it; the browser bundle uses Firestore Lite (REST), which does not.
 overrides:
   '@grpc/grpc-js': 1.13.7
 minimumReleaseAgeExclude:

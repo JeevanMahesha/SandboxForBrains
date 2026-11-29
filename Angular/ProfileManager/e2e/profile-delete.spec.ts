@@ -1,62 +1,167 @@
+import type { Locator, Page } from '@playwright/test';
 import { makeProfile, readStoredProfiles, seedProfiles } from './support/emulator';
 import { expect, profileRows, profilesTotal, selectStatusFilter, test } from './support/fixtures';
 
-/** How long a confirmed delete stays undoable (ProfilesService.DELETE_UNDO_MS). */
+/** How long a delete stays undoable (ProfilesService.DELETE_UNDO_MS). */
 const UNDO_WINDOW_MS = 6000;
+/** How long a deleted card plays its collapse animation (ProfilesService.DELETE_COLLAPSE_MS). */
+const COLLAPSE_MS = 300;
 
 const storedCount = async () => (await readStoredProfiles()).length;
 
+/** The strip a card shows while its delete is waiting for the undo window to end. */
+const pendingStrip = (card: Locator) => card.locator('[data-pending-delete]');
+
+/** Presses Delete on a card: the button on desktop, the "More actions" menu on a phone. */
+async function pressDelete(page: Page, card: Locator, name: string, phone = false): Promise<void> {
+  if (phone) {
+    await card.getByRole('button', { name: `More actions for ${name}` }).click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+  } else {
+    await card.getByRole('button', { name: `Delete ${name}`, exact: true }).click();
+  }
+}
+
+/**
+ * The real delete runs after the undo window, and the card then plays its collapse animation. Both
+ * wait on the (fake) page clock: move it past the window, wait for the stored document to go, then
+ * move it past the collapse.
+ */
+async function letDeleteFinish(page: Page, expectedStored: number): Promise<void> {
+  await page.clock.fastForward(UNDO_WINDOW_MS + 500);
+  await expect.poll(storedCount).toBe(expectedStored);
+  await page.clock.fastForward(COLLAPSE_MS + 500);
+}
+
 test.describe('delete profile', () => {
-  test('removes a profile after confirming, and really deletes it once the undo window ends', async ({
+  test('there is no confirmation dialog: the card goes pending at once and is really deleted after the undo window', async ({
     page,
     loginAsAdmin,
   }) => {
     await page.clock.install();
     await seedProfiles([makeProfile(0)]);
     await loginAsAdmin();
-
     await expect(profileRows(page)).toHaveCount(1);
-    await profileRows(page).first().getByRole('button', { name: 'Delete' }).click();
 
-    const dialog = page.locator('app-confirm-dialog');
+    await pressDelete(page, profileRows(page).first(), 'Seed Profile 01');
+
+    // No dialog. The card stays, dimmed, with a countdown and its own Undo; nothing is deleted yet.
+    await expect(page.locator('app-confirm-dialog')).toHaveCount(0);
+    const card = profileRows(page).first();
+    const strip = pendingStrip(card);
+    await expect(strip).toContainText(/Deleting in [1-6]s/);
     await expect(
-      dialog.getByRole('heading', { name: 'Delete Seed Profile 01 (M1000)?' }),
+      strip.getByRole('button', { name: 'Undo delete of Seed Profile 01' }),
     ).toBeVisible();
-    await expect(dialog.getByText("This can't be undone.")).toBeVisible();
-    // No corner X: it collided with long titles, and Cancel / Esc already dismiss the dialog.
-    await expect(page.getByRole('dialog').getByRole('button', { name: /close/i })).toHaveCount(0);
-    await dialog.getByRole('button', { name: 'Delete' }).click();
-
-    // The card goes at once, with an Undo; nothing has been deleted yet.
-    await expect(profileRows(page)).toHaveCount(0);
-    await expect(profilesTotal(page)).toHaveText(/^0 profiles$/);
+    await expect(card).toHaveClass(/(^|\s)pending(\s|$)/);
+    await expect(card.getByRole('heading', { name: 'Seed Profile 01' })).toHaveClass(
+      /line-through/,
+    );
+    // The rest of the card cannot be used while it waits.
+    await expect(card.locator('div.contents')).toHaveAttribute('inert', '');
+    await expect(profilesTotal(page)).toHaveText(/^1 profile$/);
     await expect(page.getByText('Deleted Seed Profile 01 (M1000)')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
     expect(await storedCount()).toBe(1);
 
-    await page.clock.fastForward(UNDO_WINDOW_MS + 500);
-    await expect.poll(storedCount).toBe(0);
+    // The seconds count down with the (fake) clock.
+    await page.clock.fastForward(3000);
+    await expect(strip).toContainText(/Deleting in [1-3]s/);
+
+    await letDeleteFinish(page, 0);
     await expect(profileRows(page)).toHaveCount(0);
+    await expect(profilesTotal(page)).toHaveText(/^0 profiles$/);
   });
 
-  test('Undo brings the profile back and it is never deleted', async ({ page, loginAsAdmin }) => {
+  test('on a phone the card keeps the same pending strip', async ({ page, loginAsAdmin }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.clock.install();
     await seedProfiles([makeProfile(0)]);
     await loginAsAdmin();
     await expect(profileRows(page)).toHaveCount(1);
 
-    await profileRows(page).first().getByRole('button', { name: 'Delete' }).click();
-    await page.locator('app-confirm-dialog').getByRole('button', { name: 'Delete' }).click();
-    await expect(profileRows(page)).toHaveCount(0);
+    await pressDelete(page, profileRows(page).first(), 'Seed Profile 01', true);
 
-    await page.getByRole('button', { name: 'Undo' }).click();
+    const strip = pendingStrip(profileRows(page).first());
+    await expect(strip).toContainText(/Deleting in [1-6]s/);
+    await expect(
+      strip.getByRole('button', { name: 'Undo delete of Seed Profile 01' }),
+    ).toBeVisible();
+    expect(await storedCount()).toBe(1);
+
+    await letDeleteFinish(page, 0);
+    await expect(profileRows(page)).toHaveCount(0);
+  });
+
+  test('Undo on the card brings the profile back and it is never deleted', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    await page.clock.install();
+    await seedProfiles([makeProfile(0)]);
+    await loginAsAdmin();
     await expect(profileRows(page)).toHaveCount(1);
+
+    await pressDelete(page, profileRows(page).first(), 'Seed Profile 01');
+    await pendingStrip(profileRows(page).first())
+      .getByRole('button', { name: 'Undo delete of Seed Profile 01' })
+      .click();
+
+    // Back to a normal card, the toast is replaced by the "restored" message.
+    await expect(pendingStrip(profileRows(page).first())).toHaveCount(0);
+    await expect(profileRows(page).first()).not.toHaveClass(/(^|\s)pending(\s|$)/);
+    await expect(
+      profileRows(page).first().getByRole('button', { name: 'View Seed Profile 01' }),
+    ).toBeVisible();
+    await expect(page.getByText('Profile restored')).toBeVisible();
+    await expect(page.getByText('Deleted Seed Profile 01 (M1000)')).toHaveCount(0);
     await expect(profilesTotal(page)).toHaveText(/^1 profile$/);
 
     // Well past the window: the cancelled delete must not run.
     await page.clock.fastForward(UNDO_WINDOW_MS * 2);
     await expect(profileRows(page)).toHaveCount(1);
     expect(await storedCount()).toBe(1);
+  });
+
+  test('Undo in the toast restores the card too', async ({ page, loginAsAdmin }) => {
+    await page.clock.install();
+    await seedProfiles([makeProfile(0)]);
+    await loginAsAdmin();
+    await expect(profileRows(page)).toHaveCount(1);
+
+    await pressDelete(page, profileRows(page).first(), 'Seed Profile 01');
+    // The toast's Undo is the one outside the card.
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+
+    await expect(pendingStrip(profileRows(page).first())).toHaveCount(0);
+    await expect(page.getByText('Profile restored')).toBeVisible();
+    await page.clock.fastForward(UNDO_WINDOW_MS * 2);
+    expect(await storedCount()).toBe(1);
+    await expect(profileRows(page)).toHaveCount(1);
+  });
+
+  test('keyboard: pressing Delete moves focus to the card Undo button', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    await page.clock.install();
+    await seedProfiles([makeProfile(0)]);
+    await loginAsAdmin();
+    await expect(profileRows(page)).toHaveCount(1);
+
+    const deleteButton = profileRows(page)
+      .first()
+      .getByRole('button', { name: 'Delete Seed Profile 01', exact: true });
+    await deleteButton.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(
+      pendingStrip(profileRows(page).first()).getByRole('button', {
+        name: 'Undo delete of Seed Profile 01',
+      }),
+    ).toBeFocused();
+    // Enter on the focused Undo restores the card.
+    await page.keyboard.press('Enter');
+    await expect(pendingStrip(profileRows(page).first())).toHaveCount(0);
   });
 
   test('two pending deletes run on their own timers and one can be undone', async ({
@@ -70,22 +175,21 @@ test.describe('delete profile', () => {
 
     // Newest first, so the rows are 03, 02, 01. Delete 03, then 02.
     for (const name of ['Seed Profile 03', 'Seed Profile 02']) {
-      await profileRows(page)
-        .filter({ hasText: name })
-        .getByRole('button', { name: 'Delete' })
-        .click();
-      await page.locator('app-confirm-dialog').getByRole('button', { name: 'Delete' }).click();
-      await expect(profileRows(page).filter({ hasText: name })).toHaveCount(0);
+      await pressDelete(page, profileRows(page).filter({ hasText: name }), name);
+      await expect(pendingStrip(profileRows(page).filter({ hasText: name }))).toHaveCount(1);
     }
-    await expect(profilesTotal(page)).toHaveText(/^1 profile$/);
+    await expect(profilesTotal(page)).toHaveText(/^3 profiles$/);
 
-    // Undo only one of them (the toasts stack; any single Undo restores exactly one profile).
-    await page.getByRole('button', { name: 'Undo' }).first().click();
-    await page.clock.fastForward(UNDO_WINDOW_MS + 500);
+    // Undo only 03 from its card.
+    await pendingStrip(profileRows(page).filter({ hasText: 'Seed Profile 03' }))
+      .getByRole('button', { name: 'Undo delete of Seed Profile 03' })
+      .click();
+    await letDeleteFinish(page, 2);
 
-    await expect.poll(storedCount).toBe(2);
     await expect(profileRows(page)).toHaveCount(2);
+    await expect(profileRows(page).filter({ hasText: 'Seed Profile 03' })).toHaveCount(1);
     await expect(profileRows(page).filter({ hasText: 'Seed Profile 01' })).toHaveCount(1);
+    await expect(profilesTotal(page)).toHaveText(/^2 profiles$/);
   });
 
   test('signing out inside the undo window does not delete the profile', async ({
@@ -97,9 +201,8 @@ test.describe('delete profile', () => {
     await loginAsAdmin();
     await expect(profileRows(page)).toHaveCount(1);
 
-    await profileRows(page).first().getByRole('button', { name: 'Delete' }).click();
-    await page.locator('app-confirm-dialog').getByRole('button', { name: 'Delete' }).click();
-    await expect(profileRows(page)).toHaveCount(0);
+    await pressDelete(page, profileRows(page).first(), 'Seed Profile 01');
+    await expect(pendingStrip(profileRows(page).first())).toHaveCount(1);
 
     await page.getByRole('button', { name: 'Account menu' }).click();
     await page.getByRole('menuitem', { name: 'Log Out' }).click();
@@ -110,7 +213,10 @@ test.describe('delete profile', () => {
     expect(await storedCount()).toBe(1);
   });
 
-  test('a pending delete stays hidden when the filter changes', async ({ page, loginAsAdmin }) => {
+  test('a pending delete follows the filter, still completes, and then disappears', async ({
+    page,
+    loginAsAdmin,
+  }) => {
     await page.clock.install();
     await seedProfiles([
       makeProfile(0, { name: 'Keep Me', profileStatusId: 'ACCEPTED' }),
@@ -119,24 +225,25 @@ test.describe('delete profile', () => {
     await loginAsAdmin();
     await expect(profileRows(page)).toHaveCount(2);
 
-    await profileRows(page)
-      .filter({ hasText: 'Delete Me' })
-      .getByRole('button', { name: 'Delete Delete Me', exact: true })
-      .click();
-    await page.locator('app-confirm-dialog').getByRole('button', { name: 'Delete' }).click();
-    await expect(profileRows(page)).toHaveCount(1);
+    await pressDelete(page, profileRows(page).filter({ hasText: 'Delete Me' }), 'Delete Me');
+    await expect(pendingStrip(profileRows(page).filter({ hasText: 'Delete Me' }))).toHaveCount(1);
 
-    // Still stored, but it must not reappear (nor be counted) under the filter that matches it.
+    // It is still stored, so under the filter that matches it the card is still listed (pending).
     await selectStatusFilter(page, 'New');
+    await expect(profileRows(page)).toHaveCount(1);
+    await expect(pendingStrip(profileRows(page).first())).toHaveCount(1);
+
+    await letDeleteFinish(page, 1);
     await expect(profileRows(page)).toHaveCount(0);
     await expect(profilesTotal(page)).toHaveText(/^0 profiles$/);
 
     await selectStatusFilter(page, 'All statuses');
     await expect(profileRows(page)).toHaveCount(1);
     await expect(profileRows(page).first()).toContainText('Keep Me');
+    await expect(profilesTotal(page)).toHaveText(/^1 profile$/);
   });
 
-  test('deleting the only row on the last page lands on the new last page', async ({
+  test('deleting the only row on the last page lands on the new last page once it is gone', async ({
     page,
     loginAsAdmin,
   }) => {
@@ -150,45 +257,17 @@ test.describe('delete profile', () => {
     await pagination.getByText('2', { exact: true }).click();
     await expect(profileRows(page)).toHaveCount(1);
 
-    await profileRows(page).first().getByRole('button', { name: 'Delete' }).click();
-    await page.locator('app-confirm-dialog').getByRole('button', { name: 'Delete' }).click();
+    await pressDelete(page, profileRows(page).first(), 'Seed Profile 01');
 
-    // Straight away, not after the undo window: page 1 with the other 12.
+    // The page is not empty while the card is still shown: it stays on page 2, pending.
+    await expect(pendingStrip(profileRows(page).first())).toHaveCount(1);
+    await expect(profilesTotal(page)).toHaveText(/^13 profiles$/);
+    await expect(pagination.locator('[aria-current="page"]')).toHaveText('2');
+
+    // Once the card has gone the list steps back to page 1 with the other 12.
+    await letDeleteFinish(page, 12);
     await expect(profilesTotal(page)).toHaveText(/^12 profiles$/);
     await expect(profileRows(page)).toHaveCount(12);
     await expect(pagination.locator('[aria-current="page"]')).toHaveText('1');
-
-    await page.clock.fastForward(UNDO_WINDOW_MS + 500);
-    await expect.poll(storedCount).toBe(12);
-    await expect(profilesTotal(page)).toHaveText(/^12 profiles$/);
-    await expect(profileRows(page)).toHaveCount(12);
-  });
-
-  test('keeps the profile when the dialog is cancelled', async ({ page, loginAsAdmin }) => {
-    await seedProfiles([makeProfile(0)]);
-    await loginAsAdmin();
-
-    await profileRows(page).first().getByRole('button', { name: 'Delete' }).click();
-    const dialog = page.locator('app-confirm-dialog');
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
-
-    await expect(dialog).toHaveCount(0);
-    await expect(profileRows(page)).toHaveCount(1);
-  });
-
-  test('keeps the profile when the dialog is dismissed with Escape', async ({
-    page,
-    loginAsAdmin,
-  }) => {
-    await seedProfiles([makeProfile(0)]);
-    await loginAsAdmin();
-
-    await profileRows(page).first().getByRole('button', { name: 'Delete' }).click();
-    const dialog = page.locator('app-confirm-dialog');
-    await expect(dialog).toBeVisible();
-    await page.keyboard.press('Escape');
-
-    await expect(dialog).toHaveCount(0);
-    await expect(profileRows(page)).toHaveCount(1);
   });
 });

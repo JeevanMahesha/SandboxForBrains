@@ -34,6 +34,7 @@ import { ZodiacIconPipe } from '../../../pipes/zodiac-icon.pipe';
 import { ZodiacLabelPipe } from '../../../pipes/zodiac-label.pipe';
 import { ProfilesEmptyState } from '../../shared/profiles-empty-state/profiles-empty-state';
 import { ProfileAvatar } from '../../shared/profile-avatar/profile-avatar';
+import { PendingDelete } from '../../shared/pending-delete/pending-delete';
 import { StatusMenu } from '../../shared/status-menu/status-menu';
 import { ScoreRing } from '../../shared/score-ring/score-ring';
 import { ProfileStatusEdgePipe } from '../../../pipes/profile-status-edge.pipe';
@@ -52,6 +53,7 @@ import { ProfileActionsService } from '../../../services/profile-actions.service
     ScoreRing,
     HlmButton,
     StatusMenu,
+    PendingDelete,
     HlmSkeleton,
     ...HlmIconImports,
     ...HlmTooltipImports,
@@ -95,6 +97,10 @@ export class ProfilesListDesktopView {
       userActionType,
       profileId != null ? String(profileId) : null,
     );
+  }
+
+  pendingDelete(profileId: ProfileDetail['id']) {
+    return this.profileActions.pendingDelete(profileId);
   }
 
   copyToClipboard(value: string | null | undefined, label: string): void {

@@ -1,7 +1,7 @@
 import { ARIES_LABEL } from './support/constants';
 import type { Page } from '@playwright/test';
 import { PROFILE_STATUS } from '../src/app/constant/common.const';
-import { makeProfile, seedProfiles } from './support/emulator';
+import { makeProfile, readStoredProfiles, seedProfiles } from './support/emulator';
 import {
   expect,
   fillWizardProfile,
@@ -149,12 +149,14 @@ test.describe('Firestore requests', () => {
       .filter({ hasText: 'Seed Profile 10' })
       .getByRole('button', { name: 'Delete' })
       .click();
-    await page.locator('app-confirm-dialog').getByRole('button', { name: 'Delete' }).click();
-    await expect(profilesTotal(page)).toHaveText(/^29 profiles$/);
+    // Nothing is removed while the card waits: the total still counts it.
+    await expect(profilesTotal(page)).toHaveText(/^30 profiles$/);
     await requests.settle();
 
     requests.reset();
     await page.clock.fastForward(UNDO_WINDOW_MS + 500);
+    await expect.poll(async () => (await readStoredProfiles()).length).toBe(29);
+    await page.clock.fastForward(1000);
     // The reload pulls the next profile (06) up into the page.
     await expect(profileRows(page).filter({ hasText: 'Seed Profile 06' })).toHaveCount(1);
     await expect(profileRows(page)).toHaveCount(12);
@@ -171,10 +173,7 @@ test.describe('Firestore requests', () => {
     await expect(profileRows(page).last()).toContainText('Seed Profile 01');
   });
 
-  test('undoing a delete restores the row and the total without a recount', async ({
-    page,
-    loginAsAdmin,
-  }) => {
+  test('undoing a delete restores the card without any request', async ({ page, loginAsAdmin }) => {
     await page.clock.install();
     await seedMany(30);
     const requests = trackFirestore(page);
@@ -184,18 +183,19 @@ test.describe('Firestore requests', () => {
     await requests.settle();
 
     await profileRows(page).first().getByRole('button', { name: 'Delete' }).click();
-    await page.locator('app-confirm-dialog').getByRole('button', { name: 'Delete' }).click();
-    await expect(profilesTotal(page)).toHaveText(/^29 profiles$/);
+    await expect(profileRows(page).first().locator('[data-pending-delete]')).toBeVisible();
     await requests.settle();
 
     requests.reset();
-    await page.getByRole('button', { name: 'Undo' }).click();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(profileRows(page).first().locator('[data-pending-delete]')).toHaveCount(0);
     await expect(profilesTotal(page)).toHaveText(/^30 profiles$/);
     await expect(profileRows(page)).toHaveCount(12);
     await expect(profileRows(page).first()).toContainText('Seed Profile 30');
     await requests.settle();
     expect(requests.stats.aggregations).toBe(0);
-    expect(requests.stats.queries).toBe(1);
+    // Undo only clears the pending state: no request at all.
+    expect(requests.stats.queries).toBe(0);
   });
 
   test('saving an edit that cannot change which profiles match does not recount', async ({

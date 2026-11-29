@@ -146,16 +146,17 @@ test.describe('failure toasts', () => {
       .filter({ hasText: 'Survivor' })
       .getByRole('button', { name: 'Delete' })
       .click();
-    await page.locator('app-confirm-dialog').getByRole('button', { name: 'Delete' }).click();
-    // Optimistic: the row is gone at once, while the 6 second Undo window is still open.
-    await expect(profileRows(page)).toHaveCount(1);
-    await expect(profilesTotal(page)).toHaveText(/^1 profile$/);
+    // No dialog: the card stays, pending, while the 6 second Undo window is open.
+    const card = profileRows(page).filter({ hasText: 'Survivor' });
+    await expect(card.locator('[data-pending-delete]')).toBeVisible();
+    await expect(profileRows(page)).toHaveCount(2);
+    await expect(profilesTotal(page)).toHaveText(/^2 profiles$/);
 
-    // When the window ends the real delete runs, is refused, and the row comes back.
+    // When the window ends the real delete runs, is refused, and the card goes back to normal.
     await expect(page.getByText('Failed to delete profile')).toBeVisible({ timeout: 15_000 });
     expect(refused()).toBe(1);
+    await expect(card.locator('[data-pending-delete]')).toHaveCount(0);
     await expect(profileRows(page)).toHaveCount(2);
-    await expect(profileRows(page).filter({ hasText: 'Survivor' })).toHaveCount(1);
     await expect(profilesTotal(page)).toHaveText(/^2 profiles$/);
     expect(await storedNames()).toContain('Survivor');
   });

@@ -27,6 +27,16 @@ import { toCanonicalMobileNumber } from '../utils/mobile-number.util';
 import { AuthService } from './auth.service';
 
 /** The existing profile that already uses a Matrimony ID or mobile number. */
+/** `counting`: undo still possible; `deleting`: the request is in flight; `collapsing`: it worked. */
+export type PendingDeletePhase = 'counting' | 'deleting' | 'collapsing';
+
+/** What a list card needs to show a delete that is waiting for its undo window to end. */
+export interface PendingDeleteState {
+  /** `Date.now()` when the real delete starts. */
+  endsAt: number;
+  phase: PendingDeletePhase;
+}
+
 export interface DuplicateOwner {
   name: string;
   matrimonyId: string;
@@ -98,13 +108,16 @@ export class ProfilesService {
   private cursorPageSize = 0;
   private lastFilterKey = '';
 
-  /** How long a confirmed delete stays undoable before the document is really deleted. */
+  /** How long a delete stays undoable before the document is really deleted. */
   static readonly DELETE_UNDO_MS = 6000;
+  /** How long a deleted card plays its collapse animation before it leaves the list. */
+  static readonly DELETE_COLLAPSE_MS = 300;
 
   /**
-   * Confirmed deletes still inside their undo window, keyed by profile id. `timer` is null once the
-   * real delete has started (too late to undo). Their rows are hidden from every list result until
-   * the entry is removed, whatever filter or page the user moves to meanwhile.
+   * Deletes still inside their undo window, keyed by profile id. `timer` is null once the real
+   * delete has started (too late to undo). The row stays in the list, shown as pending, and still
+   * counts in the total until the document is really gone; the list views read the published
+   * `pendingDeleteStates` to draw it.
    */
   private readonly pendingDeletes = new Map<
     string,
@@ -113,8 +126,23 @@ export class ProfilesService {
       profile: ProfileDetail | undefined;
       /** The page the row was on, so the cursors after it can be dropped once it is really gone. */
       pageIndex: number;
+      endsAt: number;
+      phase: PendingDeletePhase;
     }
   >();
+  private readonly writablePendingDeletes = signal<ReadonlyMap<string, PendingDeleteState>>(
+    new Map(),
+  );
+  /** What each list card needs to draw a delete that has not happened yet (by profile id). */
+  readonly pendingDeleteStates = this.writablePendingDeletes.asReadonly();
+
+  private publishPendingDeletes(): void {
+    this.writablePendingDeletes.set(
+      new Map(
+        [...this.pendingDeletes].map(([id, { endsAt, phase }]) => [id, { endsAt, phase }] as const),
+      ),
+    );
+  }
 
   /**
    * Set when a write may have changed which profiles match the active filters (or left the list
@@ -145,6 +173,7 @@ export class ProfilesService {
     // Pending deletes are dropped, not performed: signing out must never delete anything.
     this.pendingDeletes.forEach(({ timer }) => timer !== null && clearTimeout(timer));
     this.pendingDeletes.clear();
+    this.publishPendingDeletes();
     this.clearFilters();
     this.writablePageState.set({ pageIndex: 0, pageSize: 12 });
     this.cursorCache.clear();
@@ -174,23 +203,15 @@ export class ProfilesService {
         filterChanged || this.cursorPageSize !== page.pageSize
           ? new Map<number, QueryDocumentSnapshot | null>()
           : new Map(this.cursorCache);
-      // A fresh count still includes deletes that are pending (their documents exist until the
-      // undo window ends); a reused total was already adjusted when the delete was confirmed.
-      const pendingMatching = () => this.pendingDeletesMatching(filter);
-
       let total: number;
       let profiles: ProfileDetail[];
       if (filter.searchQuery.trim() !== '') {
         // A search returns every match at once, so its total is the size of that one result set
         // (counting it separately used to run the same two queries a second time).
         profiles = await this.getFilteredProfilesBySearch(filter);
-        total = filterChanged
-          ? Math.max(0, profiles.length - pendingMatching())
-          : this.totalCount();
+        total = filterChanged ? profiles.length : this.totalCount();
       } else {
-        total = filterChanged
-          ? Math.max(0, (await this.getProfilesCount(filter)) - pendingMatching())
-          : this.totalCount();
+        total = filterChanged ? await this.getProfilesCount(filter) : this.totalCount();
         profiles = await this.getProfilePage(filter, page.pageIndex, page.pageSize, cursors);
       }
 
@@ -203,9 +224,8 @@ export class ProfilesService {
         this.lastFilterKey = filterKey;
       }
 
-      return profiles
-        .filter((profile) => !this.pendingDeletes.has(String(profile.id)))
-        .map((profile) => this.withStatusDisplay(profile));
+      // Pending deletes stay in the list (drawn as pending) until their document is really gone.
+      return profiles.map((profile) => this.withStatusDisplay(profile));
     },
   });
 
@@ -471,7 +491,7 @@ export class ProfilesService {
   private refreshAfterDelete(deletedPageIndex: number): void {
     // The rows after the deleted one moved up, so the cursors that start a later page no longer
     // sit where they did; the ones up to its own page are before it and still valid. The total
-    // already excludes this delete (adjusted when it was confirmed), so there is no recount.
+    // already excludes this delete (adjusted when it finished), so there is no recount.
     this.dropCursorsAfter(deletedPageIndex);
     if (!this.stepBackIfPastLastPage()) {
       this.profilesResource.reload();
@@ -491,37 +511,33 @@ export class ProfilesService {
   }
 
   /**
-   * Delayed delete: the row disappears at once and stays hidden for DELETE_UNDO_MS, during which the
-   * returned `undo()` brings it back; only then is the document really deleted. Closing the tab or
-   * signing out inside the window simply means it is not deleted (the safe direction). Asking the
-   * user, and telling them (Undo toast, failure toast), is the caller's job: `onFailed` runs when
-   * the real delete fails, after which the row is back. Returns null if this id is already pending.
+   * Delayed delete: the row stays in the list, drawn as pending, for DELETE_UNDO_MS, during which
+   * `undoDelete(id)` cancels it; only then is the document really deleted. Closing the tab or
+   * signing out inside the window simply means it is not deleted (the safe direction). Telling the
+   * user (Undo toast, failure toast) is the caller's job: `onFailed` runs when the real delete
+   * fails, after which the card is back to normal. Returns false if this id is already pending.
    */
-  scheduleDelete(
-    id: string,
-    profile: ProfileDetail | undefined,
-    onFailed: () => void,
-  ): { undo: () => boolean } | null {
+  scheduleDelete(id: string, profile: ProfileDetail | undefined, onFailed: () => void): boolean {
     if (this.pendingDeletes.has(id)) {
-      return null;
+      return false;
     }
     const timer = setTimeout(
       () => void this.finishDelete(id, onFailed),
       ProfilesService.DELETE_UNDO_MS,
     );
-    this.pendingDeletes.set(id, { timer, profile, pageIndex: this.pageState().pageIndex });
-
-    if (this.profilesResource.hasValue()) {
-      this.profilesResource.value.update((rows) => rows.filter((row) => String(row.id) !== id));
-    }
-    this.writableTotalCount.update((total) => Math.max(0, total - 1));
-    this.stepBackIfPastLastPage();
-
-    return { undo: () => this.undoDelete(id) };
+    this.pendingDeletes.set(id, {
+      timer,
+      profile,
+      pageIndex: this.pageState().pageIndex,
+      endsAt: Date.now() + ProfilesService.DELETE_UNDO_MS,
+      phase: 'counting',
+    });
+    this.publishPendingDeletes();
+    return true;
   }
 
   /** Cancels a delete still inside its undo window. False when it is too late or already reset. */
-  private undoDelete(id: string): boolean {
+  undoDelete(id: string): boolean {
     const pending = this.pendingDeletes.get(id);
     // Nothing to undo once the real delete has started (timer is null) or the session was reset.
     if (!pending || pending.timer === null) {
@@ -529,17 +545,17 @@ export class ProfilesService {
     }
     clearTimeout(pending.timer);
     this.pendingDeletes.delete(id);
-    // Nothing was deleted, so the cursors are intact. Give back the one the delete took off the
-    // total when the profile belongs in the current list; without its data, recount to be safe.
-    if (!pending.profile) {
-      this.refreshProfiles();
-      return true;
-    }
-    if (this.matchesFilter(pending.profile, this.filterOptions())) {
-      this.writableTotalCount.update((total) => total + 1);
-    }
-    this.profilesResource.reload();
+    // Nothing was deleted and the row never left the list, so the card just goes back to normal.
+    this.publishPendingDeletes();
     return true;
+  }
+
+  private setPendingPhase(id: string, phase: PendingDeletePhase, timer: null): void {
+    const pending = this.pendingDeletes.get(id);
+    if (pending) {
+      this.pendingDeletes.set(id, { ...pending, timer, phase });
+      this.publishPendingDeletes();
+    }
   }
 
   private async finishDelete(id: string, onFailed: () => void): Promise<void> {
@@ -547,29 +563,47 @@ export class ProfilesService {
     if (!pending) {
       return;
     }
-    this.pendingDeletes.set(id, { ...pending, timer: null });
+    this.setPendingPhase(id, 'deleting', null);
     try {
       const { api, db } = await this.loadFirestore();
       await api.deleteDoc(api.doc(db, 'profiles', id));
     } catch (error) {
       this.errorHandler.handleError(error);
+      // The row never left the list and the total never changed: the card is simply back to normal.
       this.pendingDeletes.delete(id);
+      this.publishPendingDeletes();
       onFailed();
-      // The row comes back on the reload (and the total is recounted).
-      this.refreshProfiles();
+      return;
+    }
+    // Let the card play its collapse animation, then take it out of the list.
+    this.setPendingPhase(id, 'collapsing', null);
+    setTimeout(() => this.removeDeletedRow(id, pending), ProfilesService.DELETE_COLLAPSE_MS);
+  }
+
+  /** The document is gone and the card has collapsed: drop the row, the count and stale cursors. */
+  private removeDeletedRow(
+    id: string,
+    pending: { profile: ProfileDetail | undefined; pageIndex: number },
+  ): void {
+    // Signing out in the meantime already cleared everything.
+    if (!this.pendingDeletes.has(id)) {
       return;
     }
     this.pendingDeletes.delete(id);
-    this.refreshAfterDelete(pending.pageIndex);
-  }
-
-  /** How many pending deletes would appear in the list for this filter (they are still stored). */
-  private pendingDeletesMatching(filter: SortOption): number {
-    let matching = 0;
-    for (const { profile } of this.pendingDeletes.values()) {
-      if (profile && this.matchesFilter(profile, filter)) matching++;
+    this.publishPendingDeletes();
+    if (this.profilesResource.hasValue()) {
+      this.profilesResource.value.update((rows) => rows.filter((row) => String(row.id) !== id));
     }
-    return matching;
+    if (pending.profile && !this.matchesFilter(pending.profile, this.filterOptions())) {
+      // It was not part of the list the user is looking at now, so the total does not change.
+      return;
+    }
+    if (!pending.profile) {
+      this.refreshProfiles();
+      return;
+    }
+    this.writableTotalCount.update((total) => Math.max(0, total - 1));
+    this.refreshAfterDelete(pending.pageIndex);
   }
 
   /** Whether a profile belongs in the list for this filter (status, star match and exact search). */

@@ -274,3 +274,32 @@ body::before {
     bottom: calc(max(var(--offset), env(safe-area-inset-bottom)) + 4.75rem);
   }
 }
+
+/* ── Card whose delete is waiting for its undo window ────────────────────── */
+@keyframes delete-drain {
+  to {
+    transform: scaleX(0);
+  }
+}
+@keyframes delete-collapse {
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+.delete-drain {
+  transform-origin: left;
+  animation: delete-drain 6000ms linear forwards;
+}
+.delete-collapse {
+  animation: delete-collapse 300ms ease forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* The seconds still count down in text; the bar just stays full and the card leaves at once. */
+  .delete-drain {
+    animation: none;
+  }
+  .delete-collapse {
+    animation-duration: 1ms;
+  }
+}

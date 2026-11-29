@@ -10,7 +10,16 @@ import { randomUUID } from 'node:crypto';
 
 import type { ProfileDetail } from '../../src/app/models/profile.model';
 
-export const PROJECT_ID = 'demo-profilemanager';
+/** Project the Auth emulator uses for every client (single admin user, never mutated by tests). */
+export const AUTH_PROJECT_ID = 'demo-profilemanager';
+/**
+ * The Firestore project is per Playwright worker, so parallel workers never see each other's
+ * data. `TEST_PARALLEL_INDEX` is set by Playwright in every worker process.
+ */
+export const PROJECT_ID =
+  process.env['TEST_PARALLEL_INDEX'] === undefined
+    ? AUTH_PROJECT_ID
+    : `${AUTH_PROJECT_ID}-w${process.env['TEST_PARALLEL_INDEX']}`;
 export const AUTH_EMULATOR_URL = 'http://127.0.0.1:9099';
 export const FIRESTORE_EMULATOR_URL = 'http://127.0.0.1:8080';
 
@@ -21,7 +30,7 @@ const OWNER_HEADERS = {
   'Content-Type': 'application/json',
 } as const;
 
-const AUTH_API = `${AUTH_EMULATOR_URL}/identitytoolkit.googleapis.com/v1/projects/${PROJECT_ID}`;
+const AUTH_API = `${AUTH_EMULATOR_URL}/identitytoolkit.googleapis.com/v1/projects/${AUTH_PROJECT_ID}`;
 const FIRESTORE_DOCS = `${FIRESTORE_EMULATOR_URL}/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
 
 async function request(url: string, init: RequestInit): Promise<Response> {
@@ -36,7 +45,7 @@ async function request(url: string, init: RequestInit): Promise<Response> {
 
 /** Deletes every account in the Auth emulator. */
 export async function clearAuth(): Promise<void> {
-  await request(`${AUTH_EMULATOR_URL}/emulator/v1/projects/${PROJECT_ID}/accounts`, {
+  await request(`${AUTH_EMULATOR_URL}/emulator/v1/projects/${AUTH_PROJECT_ID}/accounts`, {
     method: 'DELETE',
   });
 }

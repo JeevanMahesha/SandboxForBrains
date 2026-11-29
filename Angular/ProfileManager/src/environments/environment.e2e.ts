@@ -10,7 +10,12 @@ export const environment: Environment = {
   firebase: {
     apiKey: 'demo-api-key',
     authDomain: 'demo-profilemanager.firebaseapp.com',
-    projectId: 'demo-profilemanager',
+    // Parallel e2e: each Playwright worker stores its own demo- project id in
+    // localStorage before the app boots, so every worker gets an isolated Firestore database.
+    // Only the e2e build is replaced with this file; provideFirebase still refuses a non-demo id.
+    projectId:
+      (typeof localStorage === 'undefined' ? null : localStorage.getItem('e2e-project-id')) ??
+      'demo-profilemanager',
     appId: '1:demo:web:demo',
   },
 };

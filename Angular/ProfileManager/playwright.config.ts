@@ -23,9 +23,11 @@ const browserChannel =
 
 export default defineConfig({
   testDir: './e2e',
-  // All tests share one emulator instance, so they must run one at a time.
-  fullyParallel: false,
-  workers: 1,
+  // Tests run in parallel: every worker gets its own Firestore project (`demo-profilemanager-w<N>`)
+  // on the shared emulator, so workers never see each other's data (see e2e/support/emulator.ts).
+  // 4 workers is the sweet spot on a 10-core machine; PW_WORKERS=1 restores the serial run.
+  fullyParallel: true,
+  workers: Number(process.env['PW_WORKERS'] ?? 4),
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 1 : 0,
   reporter: process.env['CI'] ? 'github' : 'list',

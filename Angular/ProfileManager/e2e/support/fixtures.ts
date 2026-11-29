@@ -1,9 +1,17 @@
 import { expect, type Page, test as base } from '@playwright/test';
-import { ADMIN_USER, AUTH_SESSION_KEY, adminSessionEntry, clearFirestore } from './emulator';
+import {
+  ADMIN_USER,
+  AUTH_SESSION_KEY,
+  PROJECT_ID,
+  adminSessionEntry,
+  clearFirestore,
+} from './emulator';
 
 interface Fixtures {
   /** Auto fixture: every browser test starts from an empty Firestore. */
   resetFirestore: void;
+  /** Points the app at this worker's own Firestore project before it boots. */
+  workerProject: void;
   /**
    * Starts the test signed in as the admin without touching the login form: the Firebase session
    * entry is written to `sessionStorage` before the app boots (session persistence is per-tab,
@@ -16,6 +24,13 @@ interface Fixtures {
 }
 
 export const test = base.extend<Fixtures>({
+  workerProject: [
+    async ({ context }, use) => {
+      await context.addInitScript((id) => localStorage.setItem('e2e-project-id', id), PROJECT_ID);
+      await use();
+    },
+    { auto: true },
+  ],
   resetFirestore: [
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {

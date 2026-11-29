@@ -8,7 +8,6 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
-import { ProfileAvatar } from '../shared/profile-avatar/profile-avatar';
 import { ScoreRing } from '../shared/score-ring/score-ring';
 import { AuthService } from '../../services/auth.service';
 
@@ -53,7 +52,6 @@ interface LoginModel {
     HlmButton,
     HlmInput,
     NgIcon,
-    ProfileAvatar,
     ScoreRing,
     ...HlmFieldImports,
     HlmSpinnerImports,

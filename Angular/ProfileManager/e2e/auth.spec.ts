@@ -17,6 +17,21 @@ test.describe('authentication', () => {
     await expect(page.getByRole('heading', { name: 'Login' })).toBeVisible();
   });
 
+  test('the login page shows a generic sample card, with no profile name', async ({ page }) => {
+    for (const viewport of [
+      { width: 1280, height: 800 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/login');
+      await expect(page.getByRole('heading', { name: 'Login' })).toBeVisible();
+      // The decorative preview cards are aria-hidden, so check the text content, not the roles.
+      const text = (await page.locator('body').textContent()) ?? '';
+      expect(text).not.toMatch(/Priya|Virgo|Chennai/);
+      expect(text).toContain('Sample profile');
+    }
+  });
+
   test('the redirect to login replaces the guarded URL instead of adding a history entry', async ({
     page,
   }) => {

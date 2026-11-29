@@ -169,8 +169,14 @@ test.describe('mobile tap targets', () => {
     ];
     for (const control of cardControls) {
       const size = await tapSize(control);
-      expect(size.width, await control.getAttribute('aria-label')).toBeGreaterThanOrEqual(44);
-      expect(size.height, await control.getAttribute('aria-label')).toBeGreaterThanOrEqual(44);
+      expect(
+        size.width,
+        (await control.getAttribute('aria-label')) ?? undefined,
+      ).toBeGreaterThanOrEqual(44);
+      expect(
+        size.height,
+        (await control.getAttribute('aria-label')) ?? undefined,
+      ).toBeGreaterThanOrEqual(44);
     }
 
     await card.click();

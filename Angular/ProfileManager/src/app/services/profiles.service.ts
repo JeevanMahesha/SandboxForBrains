@@ -110,6 +110,8 @@ export class ProfilesService {
   readonly totalCount = this.writableTotalCount.asReadonly();
 
   private cursorCache = new Map<number, QueryDocumentSnapshot | null>();
+  /** The page size the cached cursors were recorded with: they mean nothing for another size. */
+  private cursorPageSize = 0;
   private lastFilterKey = '';
 
   /** How long a confirmed delete stays undoable before the document is really deleted. */
@@ -184,9 +186,10 @@ export class ProfilesService {
       // Work on private copies of the shared state. This load may be superseded (a newer filter or
       // page) while its requests are in flight; publishing straight into the service would let a
       // slow, stale response overwrite the newer one's total and page cursors.
-      const cursors = filterChanged
-        ? new Map<number, QueryDocumentSnapshot | null>()
-        : new Map(this.cursorCache);
+      const cursors =
+        filterChanged || this.cursorPageSize !== page.pageSize
+          ? new Map<number, QueryDocumentSnapshot | null>()
+          : new Map(this.cursorCache);
       // A fresh count still includes deletes that are pending (their documents exist until the
       // undo window ends); a reused total was already adjusted when the delete was confirmed.
       const pendingMatching = () => this.pendingDeletesMatching(filter);
@@ -211,6 +214,7 @@ export class ProfilesService {
       // count or page is retried by the next load instead of leaving a stale total behind.
       if (!abortSignal.aborted) {
         this.cursorCache = cursors;
+        this.cursorPageSize = page.pageSize;
         this.writableTotalCount.set(total);
         this.lastFilterKey = filterKey;
       }

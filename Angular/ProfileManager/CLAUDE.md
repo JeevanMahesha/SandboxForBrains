@@ -14,7 +14,7 @@ pnpm lint               # ng lint (ESLint over src/**/*.{ts,html})
 pnpm lint:fix           # ng lint --fix
 pnpm format             # prettier --write over src
 pnpm format:check       # prettier --check
-pnpm run firebase:deploy   # pnpm lint && pnpm e2e && firebase deploy --only hosting:profilearc,firestore
+pnpm run firebase:deploy   # pnpm lint && pnpm format:check && pnpm e2e && pnpm build && firebase deploy --only hosting:profilearc,firestore
 pnpm e2e                # ng e2e — Playwright against Firebase emulators (see Testing)
 pnpm e2e:ui             # ng e2e --ui
 pnpm e2e:headed         # ng e2e --headed (visible browser)

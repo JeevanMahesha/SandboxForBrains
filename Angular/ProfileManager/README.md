@@ -45,9 +45,9 @@ A Husky pre-commit hook runs `lint-staged` (ESLint and Prettier on staged files)
 pnpm run firebase:deploy
 ```
 
-This runs `pnpm lint`, then the full `pnpm e2e` suite, and only then
-`firebase deploy --only hosting:profilearc,firestore` (hosting, Firestore rules and indexes). If
-lint or any test fails, nothing is deployed.
+This runs `pnpm lint`, `pnpm format:check`, the full `pnpm e2e` suite and a production
+`pnpm build`, and only then `firebase deploy --only hosting:profilearc,firestore` (hosting,
+Firestore rules and indexes). If any step fails, nothing is deployed.
 
 ## Testing
 

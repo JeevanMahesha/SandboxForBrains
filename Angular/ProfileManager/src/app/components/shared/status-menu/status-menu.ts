@@ -1,4 +1,4 @@
-import { NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   Component,
@@ -50,6 +50,7 @@ export class StatusMenu {
   private readonly errorHandler = inject(ErrorHandler);
   protected readonly mobile = inject(ViewportService).isMobile;
   private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
 
   /** The trigger button (one is rendered, phone sheet or desktop menu), to hand focus back to. */
   private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
@@ -115,7 +116,8 @@ export class StatusMenu {
   private restoreFocus(): void {
     afterNextRender(
       () => {
-        if (document.activeElement === document.body || document.activeElement === null) {
+        const active = this.document.activeElement;
+        if (active === this.document.body || active === null) {
           this.trigger()?.nativeElement.focus();
         }
       },

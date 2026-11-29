@@ -1,4 +1,5 @@
-import { computed, effect, Service, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { computed, effect, inject, Service, signal } from '@angular/core';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
@@ -6,6 +7,7 @@ const STORAGE_KEY = 'theme-preference';
 
 @Service()
 export class ThemeService {
+  private readonly document = inject(DOCUMENT);
   private readonly media = window.matchMedia('(prefers-color-scheme: dark)');
 
   /** Tracks the OS-level color scheme so `system` mode follows the device. */
@@ -23,7 +25,7 @@ export class ThemeService {
     this.media.addEventListener('change', (event) => this.systemPrefersDark.set(event.matches));
 
     effect(() => {
-      document.documentElement.classList.toggle('dark', this.isDark());
+      this.document.documentElement.classList.toggle('dark', this.isDark());
     });
 
     effect(() => {

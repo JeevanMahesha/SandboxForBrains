@@ -60,7 +60,9 @@ test.describe('delete profile', () => {
     // The rest of the card cannot be used while it waits.
     await expect(card.locator('div.contents')).toHaveAttribute('inert', '');
     await expect(profilesTotal(page)).toHaveText(/^1 profile$/);
-    await expect(page.getByText('Deleted Seed Profile 01 (M1000)')).toBeVisible();
+    // No toast: the card itself is the notice, announced to screen readers by its live region.
+    await expect(page.getByText('Deleted Seed Profile 01 (M1000)')).toHaveCount(0);
+    await expect(strip.getByRole('status')).toHaveText(/Deleting Seed Profile 01 in 6 seconds/);
     expect(await storedCount()).toBe(1);
 
     // The seconds count down with the (fake) clock.
@@ -106,7 +108,7 @@ test.describe('delete profile', () => {
       .getByRole('button', { name: 'Undo delete of Seed Profile 01' })
       .click();
 
-    // Back to a normal card, the toast is replaced by the "restored" message.
+    // Back to a normal card, with the "restored" message.
     await expect(pendingStrip(profileRows(page).first())).toHaveCount(0);
     await expect(profileRows(page).first()).not.toHaveClass(/(^|\s)pending(\s|$)/);
     await expect(
@@ -120,23 +122,6 @@ test.describe('delete profile', () => {
     await page.clock.fastForward(UNDO_WINDOW_MS * 2);
     await expect(profileRows(page)).toHaveCount(1);
     expect(await storedCount()).toBe(1);
-  });
-
-  test('Undo in the toast restores the card too', async ({ page, loginAsAdmin }) => {
-    await page.clock.install();
-    await seedProfiles([makeProfile(0)]);
-    await loginAsAdmin();
-    await expect(profileRows(page)).toHaveCount(1);
-
-    await pressDelete(page, profileRows(page).first(), 'Seed Profile 01');
-    // The toast's Undo is the one outside the card.
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
-
-    await expect(pendingStrip(profileRows(page).first())).toHaveCount(0);
-    await expect(page.getByText('Profile restored')).toBeVisible();
-    await page.clock.fastForward(UNDO_WINDOW_MS * 2);
-    expect(await storedCount()).toBe(1);
-    await expect(profileRows(page)).toHaveCount(1);
   });
 
   test('keyboard: pressing Delete moves focus to the card Undo button', async ({

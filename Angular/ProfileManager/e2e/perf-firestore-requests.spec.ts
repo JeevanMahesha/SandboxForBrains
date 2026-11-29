@@ -187,7 +187,10 @@ test.describe('Firestore requests', () => {
     await requests.settle();
 
     requests.reset();
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await profileRows(page)
+      .first()
+      .getByRole('button', { name: /^Undo delete of/ })
+      .click();
     await expect(profileRows(page).first().locator('[data-pending-delete]')).toHaveCount(0);
     await expect(profilesTotal(page)).toHaveText(/^30 profiles$/);
     await expect(profileRows(page)).toHaveCount(12);

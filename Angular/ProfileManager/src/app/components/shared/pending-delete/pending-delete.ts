@@ -23,7 +23,7 @@ import { PendingDeleteState, ProfilesService } from '../../../services/profiles.
   imports: [HlmButton],
   template: `
     @if (state().phase === 'counting') {
-      <span class="text-muted-foreground flex-1 text-sm">
+      <span class="text-muted-foreground flex-1 text-sm" aria-hidden="true">
         Deleting in <span data-pending-seconds>{{ seconds() }}</span>s
       </span>
       <button
@@ -38,8 +38,10 @@ import { PendingDeleteState, ProfilesService } from '../../../services/profiles.
         Undo
       </button>
     } @else {
-      <span class="text-muted-foreground flex-1 text-sm">Deleting…</span>
+      <span class="text-muted-foreground flex-1 text-sm" aria-hidden="true">Deleting…</span>
     }
+    <!-- Filled after render so the (already present) live region is announced once, not every second. -->
+    <span class="sr-only" role="status">{{ announcement() }}</span>
     <span class="bg-border absolute inset-x-0 bottom-0 h-1 overflow-hidden" aria-hidden="true">
       <span
         class="delete-drain bg-destructive block h-full"
@@ -61,6 +63,7 @@ export class PendingDelete {
   readonly name = input.required<string>();
   readonly state = input.required<PendingDeleteState>();
 
+  protected readonly announcement = signal('');
   private readonly now = signal(Date.now());
   protected readonly seconds = computed(() =>
     Math.max(0, Math.ceil((this.state().endsAt - this.now()) / 1000)),
@@ -74,6 +77,9 @@ export class PendingDelete {
     afterNextRender(() => {
       this.elapsedMs.set(
         Math.max(0, ProfilesService.DELETE_UNDO_MS - (this.state().endsAt - Date.now())),
+      );
+      this.announcement.set(
+        `Deleting ${this.name()} in ${ProfilesService.DELETE_UNDO_MS / 1000} seconds. Undo is available.`,
       );
       // The Delete button the user just pressed is gone: keyboard focus continues on Undo.
       if (this.actions.consumeUndoFocusRequest(String(this.profileId() ?? ''))) {

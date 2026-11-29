@@ -10,8 +10,6 @@ import { PendingDeleteState, ProfilesService } from './profiles.service';
 @Service()
 export class ProfileActionsService {
   private readonly profiles = inject(ProfilesService);
-  /** The toast of each pending delete, so Undo on the card can close it. */
-  private readonly pendingToasts = new Map<string, string | number>();
   private readonly writableUndoFocusRequest = signal<string | null>(null);
 
   /** `view` and `edit` open the drawer; `delete` deletes at once, with a short Undo. */
@@ -27,8 +25,7 @@ export class ProfileActionsService {
 
   /**
    * Deletes with no confirmation prompt: the Undo window is the safeguard. The card stays in the
-   * list as a pending delete (with its own Undo) and a toast offers the same Undo, which still
-   * works if the user pages or filters away from the card.
+   * list as a pending delete with its own Undo (announced to screen readers by its live region).
    */
   deleteProfile(id: string): void {
     const target = this.profiles.findLoadedProfile(id);
@@ -40,25 +37,12 @@ export class ProfileActionsService {
     }
     // The Delete button the user pressed is replaced by the card's Undo: send keyboard focus there.
     this.writableUndoFocusRequest.set(id);
-    const toastId = toast.success(
-      target ? `Deleted ${target.name} (${target.matrimonyId})` : 'Profile deleted',
-      {
-        duration: ProfilesService.DELETE_UNDO_MS,
-        action: { label: 'Undo', onClick: () => this.undoDelete(id) },
-      },
-    );
-    this.pendingToasts.set(id, toastId);
   }
 
-  /** Undo from the card or the toast: cancels the delete and closes the toast. */
+  /** Undo from the card: cancels the delete. */
   undoDelete(id: string): void {
     if (!this.profiles.undoDelete(id)) {
       return;
-    }
-    const toastId = this.pendingToasts.get(id);
-    this.pendingToasts.delete(id);
-    if (toastId !== undefined) {
-      toast.dismiss(toastId);
     }
     toast.success('Profile restored');
   }

@@ -43,9 +43,10 @@ test.describe('production bundle budgets', () => {
   test('the initial bundle error threshold is well under the old 2 MB', () => {
     const initial = budgetFor('initial');
     expect(initial, 'an initial budget').toBeDefined();
-    // The measured initial total is about 630 kB; leave headroom, but a 1 MB error means a
-    // regression that grows the bundle by more than half still fails the build.
-    expect(toBytes(initial!.maximumError)).toBeLessThanOrEqual(1024 * 1024);
+    // The measured initial total is about 540 kB since Firestore loads lazily (it was about 650 kB
+    // before); leave headroom, but a 700 kB error means putting Firestore (about 130 kB) or
+    // anything similar back into the initial bundle still fails the build.
+    expect(toBytes(initial!.maximumError)).toBeLessThanOrEqual(700 * 1024);
   });
 
   test('every budget warns before it errors', () => {
@@ -57,8 +58,8 @@ test.describe('production bundle budgets', () => {
     }
   });
 
-  test('the initial warning sits below the old 1 MB so growth shows up early', () => {
-    expect(toBytes(budgetFor('initial')!.maximumWarning)).toBeLessThan(1024 * 1024);
+  test('the initial warning sits below 600 kB so growth shows up early', () => {
+    expect(toBytes(budgetFor('initial')!.maximumWarning)).toBeLessThanOrEqual(600 * 1024);
   });
 
   test('each lazy route chunk and any single script has its own budget', () => {

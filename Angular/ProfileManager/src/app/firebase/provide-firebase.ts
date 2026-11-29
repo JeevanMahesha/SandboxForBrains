@@ -7,11 +7,17 @@ import {
   getAuth,
   setPersistence,
 } from 'firebase/auth';
-import { Firestore, connectFirestoreEmulator, getFirestore } from 'firebase/firestore/lite';
+import type { FirestoreHandle } from './firestore';
 
 export const FIREBASE_APP = new InjectionToken<FirebaseApp>('FirebaseApp');
 export const FIREBASE_AUTH = new InjectionToken<Auth>('FirebaseAuth');
-export const FIRESTORE = new InjectionToken<Firestore>('Firestore');
+/**
+ * Loads Firestore on first use and returns the same handle afterwards. Calling it is what
+ * downloads the Firestore code (a separate chunk), so a page that never touches data, such as
+ * `/login`, never pays for it. A failed load (for example a network error while fetching the
+ * chunk) is not remembered, so the next call tries again.
+ */
+export const FIRESTORE = new InjectionToken<() => Promise<FirestoreHandle>>('Firestore');
 
 /** Local emulator endpoints. Must match the `emulators` block in firebase.json. */
 export const EMULATOR_HOSTS = {
@@ -66,18 +72,28 @@ export function provideFirebase(config: FirebaseOptions, options: ProvideFirebas
       provide: FIRESTORE,
       deps: [FIREBASE_APP],
       useFactory: (app: FirebaseApp) => {
-        // Firestore Lite: the app only issues one-shot reads and writes, never listeners, and Lite
-        // keeps no cache at all, so no profile is ever stored in the browser. It is also a
-        // fraction of the size of the full SDK.
-        const firestore = getFirestore(app);
-        if (useEmulators) {
-          connectFirestoreEmulator(
-            firestore,
-            EMULATOR_HOSTS.firestore.host,
-            EMULATOR_HOSTS.firestore.port,
-          );
-        }
-        return firestore;
+        let handle: Promise<FirestoreHandle> | undefined;
+        const create = async (): Promise<FirestoreHandle> => {
+          // Firestore Lite: the app only issues one-shot reads and writes, never listeners, and
+          // Lite keeps no cache at all, so no profile is ever stored in the browser. It is also a
+          // fraction of the size of the full SDK, and it is imported dynamically so it is not
+          // part of the initial bundle.
+          const api = await import('firebase/firestore/lite');
+          const db = api.getFirestore(app);
+          if (useEmulators) {
+            api.connectFirestoreEmulator(
+              db,
+              EMULATOR_HOSTS.firestore.host,
+              EMULATOR_HOSTS.firestore.port,
+            );
+          }
+          return { api, db, profiles: api.collection(db, 'profiles') };
+        };
+        return () =>
+          (handle ??= create().catch((error: unknown) => {
+            handle = undefined;
+            throw error;
+          }));
       },
     },
   ]);

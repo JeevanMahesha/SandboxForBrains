@@ -11,30 +11,15 @@ import {
   linkedSignal,
 } from '@angular/core';
 import { BrnDialogState } from '@spartan-ng/brain/dialog';
-import {
+import type {
   DocumentData,
   DocumentSnapshot,
   OrderByDirection,
   Query,
   QueryDocumentSnapshot,
-  addDoc,
-  arrayUnion,
-  collection,
-  count,
-  deleteDoc,
-  doc,
-  getAggregate,
-  getDoc,
-  getDocs,
-  limit,
-  orderBy,
-  query,
-  serverTimestamp,
-  startAfter,
-  updateDoc,
-  where,
 } from 'firebase/firestore/lite';
 import { PROFILE_STATUS, PROFILE_STATUS_STYLES } from '../constant/common.const';
+import type { FirestoreHandle } from '../firebase/firestore';
 import { FIRESTORE } from '../firebase/provide-firebase';
 import { Comment, ProfileDetail } from '../models/profile.model';
 import { SortOption, ToolbarAction } from '../models/toolbar.model';
@@ -50,10 +35,9 @@ export interface DuplicateOwner {
 @Service()
 export class ProfilesService {
   private authService = inject(AuthService);
-  private firestore = inject(FIRESTORE);
+  /** Loads Firestore on first use (a separate chunk, so `/login` never downloads it). */
+  private loadFirestore = inject(FIRESTORE);
   private errorHandler = inject(ErrorHandler);
-
-  private profilesCollection = collection(this.firestore, 'profiles');
 
   /** The filter state with nothing narrowed: newest first, no search, status or star match. */
   static readonly DEFAULT_FILTER_OPTIONS: SortOption = {
@@ -259,11 +243,16 @@ export class ProfilesService {
   }
 
   /** Base query with all where/orderBy clauses applied — no limit or cursor. */
-  private buildBaseQuery(filter: SortOption, sortField = 'createdAt'): Query<DocumentData> {
+  private buildBaseQuery(
+    { api, profiles }: FirestoreHandle,
+    filter: SortOption,
+    sortField = 'createdAt',
+  ): Query<DocumentData> {
+    const { orderBy, query, where } = api;
     // viewOrderCheck is true for "Newest First" (descending) and false for "Oldest First"
     // (ascending) — see sortOrderToLabel in toolbar.ts.
     const sortDirectionStr: OrderByDirection = filter.viewOrderCheck ? 'desc' : 'asc';
-    let q: Query<DocumentData> = query(this.profilesCollection);
+    let q: Query<DocumentData> = query(profiles);
     if (filter.profileStatus) {
       q = query(q, where('profileStatusId', '==', filter.profileStatus));
     }
@@ -275,7 +264,9 @@ export class ProfilesService {
 
   /** Total document count for the current filters — uses server-side aggregation (no document download). */
   private async getProfilesCount(filter: SortOption): Promise<number> {
-    const snapshot = await getAggregate(this.buildBaseQuery(filter), {
+    const firestore = await this.loadFirestore();
+    const { count, getAggregate } = firestore.api;
+    const snapshot = await getAggregate(this.buildBaseQuery(firestore, filter), {
       total: count(),
     });
     return snapshot.data().total;
@@ -300,7 +291,9 @@ export class ProfilesService {
       return this.fetchAndCacheUpToPage(filter, pageIndex, pageSize, cursors);
     }
 
-    const baseQuery = this.buildBaseQuery(filter);
+    const firestore = await this.loadFirestore();
+    const { getDocs, limit, query, startAfter } = firestore.api;
+    const baseQuery = this.buildBaseQuery(firestore, filter);
     const pagedQuery = cursor
       ? query(baseQuery, startAfter(cursor), limit(pageSize))
       : query(baseQuery, limit(pageSize));
@@ -339,7 +332,9 @@ export class ProfilesService {
     }
 
     const pagesToFetch = targetPageIndex - firstPage + 1;
-    const baseQuery = this.buildBaseQuery(filter);
+    const firestore = await this.loadFirestore();
+    const { getDocs, limit, query, startAfter } = firestore.api;
+    const baseQuery = this.buildBaseQuery(firestore, filter);
     const snapshot = await getDocs(
       startCursor
         ? query(baseQuery, startAfter(startCursor), limit(pageSize * pagesToFetch))
@@ -368,6 +363,8 @@ export class ProfilesService {
     // (ascending) — see sortOrderToLabel in toolbar.ts.
     const sortDirectionStr: OrderByDirection = filter.viewOrderCheck ? 'desc' : 'asc';
     const sortField = 'createdAt';
+    const firestore = await this.loadFirestore();
+    const { getDocs, orderBy, query, where } = firestore.api;
 
     const withCommonFilters = (base: Query<DocumentData>): Query<DocumentData> => {
       let q = base;
@@ -386,14 +383,10 @@ export class ProfilesService {
 
     const [byMatrimonyId, byMobileNumber] = await Promise.all([
       getDocs(
-        withCommonFilters(
-          query(this.profilesCollection, where('matrimonyId', '==', trimmedSearch)),
-        ),
+        withCommonFilters(query(firestore.profiles, where('matrimonyId', '==', trimmedSearch))),
       ),
       getDocs(
-        withCommonFilters(
-          query(this.profilesCollection, where('mobileNumber', '==', mobileSearch)),
-        ),
+        withCommonFilters(query(firestore.profiles, where('mobileNumber', '==', mobileSearch))),
       ),
     ]);
 
@@ -556,7 +549,8 @@ export class ProfilesService {
     }
     this.pendingDeletes.set(id, { ...pending, timer: null });
     try {
-      await deleteDoc(doc(this.firestore, 'profiles', id));
+      const { api, db } = await this.loadFirestore();
+      await api.deleteDoc(api.doc(db, 'profiles', id));
     } catch (error) {
       this.errorHandler.handleError(error);
       this.pendingDeletes.delete(id);
@@ -600,8 +594,9 @@ export class ProfilesService {
     const previous = this.profilesResource.hasValue()
       ? this.profilesResource.value().find((row) => String(row.id) === id)
       : undefined;
-    const docRef = doc(this.firestore, 'profiles', id);
-    await updateDoc(docRef, { ...fields, updatedAt: serverTimestamp() });
+    const { api, db } = await this.loadFirestore();
+    const docRef = api.doc(db, 'profiles', id);
+    await api.updateDoc(docRef, { ...fields, updatedAt: api.serverTimestamp() });
     if (this.editMayChangeMatches(previous, fields)) {
       this.matchesMayBeStale = true;
     }
@@ -666,18 +661,23 @@ export class ProfilesService {
    */
   async addNote(id: string, value: string): Promise<Comment> {
     const note: Comment = { value, createDateAndTime: new Date() };
-    const docRef = doc(this.firestore, 'profiles', id);
-    await updateDoc(docRef, { comments: arrayUnion(note), updatedAt: serverTimestamp() });
+    const { api, db } = await this.loadFirestore();
+    const docRef = api.doc(db, 'profiles', id);
+    await api.updateDoc(docRef, {
+      comments: api.arrayUnion(note),
+      updatedAt: api.serverTimestamp(),
+    });
     return note;
   }
 
   async addProfile(profileData: Partial<ProfileDetail>) {
+    const { api, profiles } = await this.loadFirestore();
     const profileToAdd = {
       ...profileData,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      createdAt: api.serverTimestamp(),
+      updatedAt: api.serverTimestamp(),
     };
-    return addDoc(this.profilesCollection, profileToAdd);
+    return api.addDoc(profiles, profileToAdd);
   }
 
   /**
@@ -701,8 +701,9 @@ export class ProfilesService {
       if (!value) return undefined;
       try {
         // limit(2): one of the hits may be the profile being edited.
-        const snapshot = await getDocs(
-          query(this.profilesCollection, where(field, '==', value), limit(2)),
+        const { api, profiles } = await this.loadFirestore();
+        const snapshot = await api.getDocs(
+          api.query(profiles, api.where(field, '==', value), api.limit(2)),
         );
         const other = snapshot.docs.find((doc) => doc.id !== criteria.excludeId);
         if (!other) return undefined;
@@ -722,8 +723,8 @@ export class ProfilesService {
   }
 
   async getProfileById(id: string): Promise<ProfileDetail | null> {
-    const docRef = doc(this.firestore, 'profiles', id);
-    const docSnap = await getDoc(docRef);
+    const { api, db } = await this.loadFirestore();
+    const docSnap = await api.getDoc(api.doc(db, 'profiles', id));
     if (docSnap.exists()) {
       return this.mapDocToProfile(docSnap);
     }

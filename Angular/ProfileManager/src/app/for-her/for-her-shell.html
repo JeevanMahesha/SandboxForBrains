@@ -22,7 +22,11 @@
     @if (content && service.savedProgress.hasValue()) {
       @switch (scene()) {
         @case (SCENE.welcome) {
-          <app-welcome-scene [content]="content" (done)="advance(SCENE.welcome)" />
+          <app-welcome-scene
+            [content]="content"
+            [preview]="service.isPreview()"
+            (done)="advance(SCENE.welcome)"
+          />
         }
         @case (SCENE.search) {
           <app-search-scene [content]="content" (done)="advance(SCENE.search)" />

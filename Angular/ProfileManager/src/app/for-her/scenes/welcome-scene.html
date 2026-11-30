@@ -1,21 +1,33 @@
-<section class="fh-scene">
-  <p class="fh-kicker">Signed in · made for one person</p>
-  <h1>
-    Hi {{ content().displayName }}.<br />{{ content().greeting ?? 'This place was built for you.' }}
-  </h1>
-  <p class="fh-lead">
-    You are about to see the app I used to look for you. Tap the seal when you're ready.
-  </p>
-  <button
-    type="button"
-    class="fh-envelope"
-    aria-label="Open the envelope"
-    [class.open]="open()"
-    (click)="openIt()"
-  >
-    <span class="body"></span>
-    <span class="letter fh-hand">for you</span>
-    <span class="flap"></span>
-    <span class="seal" aria-hidden="true">♥</span>
-  </button>
-</section>
+@if (!introGone()) {
+  <app-intro-scene
+    [name]="content().displayName"
+    [skippable]="preview()"
+    (reveal)="revealed.set(true)"
+    (finished)="introGone.set(true)"
+  />
+}
+@if (revealed()) {
+  <section class="fh-scene">
+    <p class="fh-kicker">Signed in · made for one person</p>
+    <h1>
+      Hi {{ content().displayName }}.<br />{{
+        content().greeting ?? 'This place was built for you.'
+      }}
+    </h1>
+    <p class="fh-lead">
+      You are about to see the app I used to look for you. Tap the seal when you're ready.
+    </p>
+    <button
+      type="button"
+      class="fh-envelope"
+      aria-label="Open the envelope"
+      [class.open]="open()"
+      (click)="openIt()"
+    >
+      <span class="body"></span>
+      <span class="letter fh-hand">for you</span>
+      <span class="flap"></span>
+      <span class="seal" aria-hidden="true">♥</span>
+    </button>
+  </section>
+}

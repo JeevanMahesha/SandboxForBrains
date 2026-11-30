@@ -29,7 +29,7 @@ test.describe('For Her: the games', () => {
   ): Promise<void> {
     await loginAsAdmin();
     await page.goto('/for-you');
-    await expect(page.getByRole('heading', { name: /Hi Asha\./ })).toBeVisible();
+    // The Preview bar sits above the intro, so there is no need to wait the intro out.
     await page
       .getByRole('navigation', { name: 'Preview' })
       .getByRole('button', { name: game })

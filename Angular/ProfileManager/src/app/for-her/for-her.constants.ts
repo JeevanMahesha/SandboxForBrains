@@ -35,6 +35,18 @@ export const PASS_QUIPS = [
 /** Symbols of the memory game, one per pair (stand-ins for photos; the app stores none). */
 export const PAIR_SYMBOLS = ['🌹', '☕', '🌙', '🎬', '🍰', '✈️'];
 
+/** The intro before the envelope: its length and the line shown from each second onwards. */
+export const INTRO_SECONDS = 18;
+export const INTRO_REDUCED_SECONDS = 2;
+export const INTRO_STEPS: readonly (readonly [from: number, text: string])[] = [
+  [0, "Dusting off a secret I've kept for a while…"],
+  [2.6, 'Turning the lights down low…'],
+  [6, 'Gathering everything I never said out loud…'],
+  [9.6, "Checking it's really you…"],
+  [13, 'Taking a deep breath…'],
+  [16, 'Almost ready for you…'],
+];
+
 export function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }

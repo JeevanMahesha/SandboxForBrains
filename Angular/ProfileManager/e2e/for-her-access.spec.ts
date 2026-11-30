@@ -2,7 +2,9 @@ import { seedForHerContent } from './support/emulator';
 import { expect, test } from './support/fixtures';
 
 test.describe('For Her: access and light mode', () => {
-  test.beforeEach(async () => {
+  test.beforeEach(async ({ page }) => {
+    // The intro is covered by for-her-intro.spec.ts; reduced motion keeps it to 2 seconds here.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await seedForHerContent({ displayName: 'Asha', searchedCount: 128 });
   });
 

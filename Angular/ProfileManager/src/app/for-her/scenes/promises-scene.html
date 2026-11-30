@@ -4,13 +4,16 @@
     <h2>You swiped through profiles.<br />Now swipe through my promises.</h2>
     <p class="fh-lead">Swipe right (or tap ♥) to accept each one.</p>
     <div class="deck">
-      @if (current(); as promise) {
+      <!-- One element per promise (tracked by its number), so the next card appears fresh
+           instead of sliding back from where the last one flew off. -->
+      @for (promise of currentCard(); track index()) {
         <article
           #card
           class="card"
           data-testid="promise-card"
           [class.dragging]="dragging()"
-          [class.out]="leaving()"
+          [class.stamped]="stamped()"
+          [class.out]="flying()"
           [class.nope]="wobbling()"
           (pointerdown)="dragStart($event)"
           (pointermove)="dragMove($event)"

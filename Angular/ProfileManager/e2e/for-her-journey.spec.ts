@@ -155,4 +155,34 @@ test.describe('For Her: the first-visit journey', () => {
     await expect(page.getByRole('button', { name: "There's more →" })).toBeVisible();
     await expect(page.getByRole('button', { name: /Accept/ })).toHaveCount(0);
   });
+
+  test('accepting a promise stamps it first, then the card glides away', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.clock.install();
+    await loginAsAdmin();
+    await page.goto('/for-you');
+    await page
+      .getByRole('navigation', { name: 'Preview' })
+      .getByRole('button', { name: 'Promises' })
+      .click();
+    const card = page.getByTestId('promise-card');
+    await expect(card).toContainText('Promise 1 of 2');
+
+    await page.getByRole('button', { name: 'Accept', exact: true }).click();
+    // The stamp shows on the same card for a moment before it leaves.
+    await page.clock.runFor(500);
+    await expect(card).toContainText('Promise 1 of 2');
+    await expect(card).toHaveClass(/\bstamped\b/);
+    await expect(card).not.toHaveClass(/\bout\b/);
+
+    await page.clock.runFor(500);
+    await expect(card).toHaveClass(/\bout\b/);
+
+    await page.clock.runFor(800);
+    await expect(card).toContainText('Promise 2 of 2');
+    await expect(card).not.toHaveClass(/\bstamped\b/);
+  });
 });

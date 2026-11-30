@@ -13,6 +13,9 @@ import { ForHerContent } from '../for-her.model';
 import { PASS_QUIPS, prefersReducedMotion } from '../for-her.constants';
 
 const SWIPE_DISTANCE = 90;
+/** How long the ACCEPTED stamp shows before the card leaves, and how long it takes to leave. */
+const STAMP_MS = 800;
+const FLY_MS = 700;
 
 /**
  * Scene 6: a stack of promises she accepts by swiping right (or tapping ♥). Passing never works:
@@ -29,7 +32,10 @@ export class PromisesScene {
 
   protected readonly index = signal(0);
   protected readonly accepted = signal(0);
+  /** True from the tap until the next card is up; taps are ignored meanwhile. */
   protected readonly leaving = signal(false);
+  protected readonly stamped = signal(false);
+  protected readonly flying = signal(false);
   protected readonly wobbling = signal(false);
   protected readonly quip = signal('');
   protected readonly dragging = signal(false);
@@ -40,24 +46,34 @@ export class PromisesScene {
 
   protected readonly promises = computed(() => this.content().promises ?? []);
   protected readonly current = computed(() => this.promises()[this.index()]);
+  protected readonly currentCard = computed(() => {
+    const promise = this.current();
+    return promise === undefined ? [] : [promise];
+  });
   protected readonly finished = computed(() => this.index() >= this.promises().length);
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.timers.forEach(clearTimeout));
   }
 
+  /** Two beats: the ACCEPTED stamp lands on the card, then the card glides away. */
   protected accept(): void {
     if (this.leaving() || this.finished()) return;
     this.dragging.set(false);
     this.quip.set('');
     this.leaving.set(true);
+    this.stamped.set(true);
     this.accepted.update((n) => n + 1);
+    const reduced = prefersReducedMotion();
+    this.later(() => this.flying.set(true), reduced ? 0 : STAMP_MS);
     this.later(
       () => {
+        this.stamped.set(false);
+        this.flying.set(false);
         this.leaving.set(false);
         this.index.update((n) => n + 1);
       },
-      prefersReducedMotion() ? 0 : 450,
+      reduced ? 0 : STAMP_MS + FLY_MS,
     );
   }
 

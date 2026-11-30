@@ -21,8 +21,8 @@
   cursor: grab;
   user-select: none;
   transition:
-    transform 0.45s ease,
-    opacity 0.45s ease;
+    transform 0.7s cubic-bezier(0.5, 0, 0.75, 0),
+    opacity 0.7s ease-in;
 }
 .card.dragging {
   transition: none;
@@ -58,8 +58,15 @@
   transform: translateX(130%) rotate(18deg);
   opacity: 0;
 }
-.card.out .stamp {
+.card.stamped .stamp {
   opacity: 1;
+  animation: stamp-in 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes stamp-in {
+  from {
+    opacity: 0;
+    transform: scale(2.2);
+  }
 }
 .card.nope {
   animation: fh-nope 0.5s;

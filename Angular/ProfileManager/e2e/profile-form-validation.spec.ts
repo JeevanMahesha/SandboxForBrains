@@ -1,4 +1,5 @@
-import { PROFILE_STATUS, ZODIAC_LIST } from '../src/app/constant/common.const';
+import { ARIES_LABEL } from './support/constants';
+import { PROFILE_STATUS } from '../src/app/constant/common.const';
 import {
   expect,
   openNewProfileWizard,
@@ -7,10 +8,6 @@ import {
   test,
   wizardContinue,
 } from './support/fixtures';
-
-// The select lists options as "<tanglish> (<english>)" (see zodiacToLabel in
-// profile-form-fields.ts) — same derivation as profile-create.spec.ts.
-const ARIES_LABEL = `${ZODIAC_LIST.aries.tanglish} (${ZODIAC_LIST.aries.english})`;
 
 test.describe('profile form validation', () => {
   test('shows inline errors for empty required fields and gates every step until fixed', async ({
@@ -57,7 +54,8 @@ test.describe('profile form validation', () => {
     await expect(page.locator('#mobile-error')).toHaveText(
       'Invalid mobile number (e.g., 98765 43210 or +91 98765 43210)',
     );
-    await expect(page.locator('#profile_status-error')).toHaveText('Profile status is required');
+    // Status starts as New, so it has nothing to complain about.
+    await expect(page.locator('#profile_status-error')).toHaveCount(0);
 
     // Fixing one field clears only that field's error; errors are independent.
     await page.locator('#name').fill('Validation Test');
@@ -79,7 +77,7 @@ test.describe('profile form validation', () => {
     // Age has a second validator (min 18) beyond required: below the minimum surfaces a
     // different message than "required", and it clears live as soon as the value is fixed.
     await page.locator('#age').fill('10');
-    await expect(ageError).toHaveText('Age must be greater than 18');
+    await expect(ageError).toHaveText('Age must be at least 18');
 
     await page.locator('#age').fill('27');
     await expect(ageError).toHaveCount(0);
@@ -91,10 +89,36 @@ test.describe('profile form validation', () => {
     await pickOption(page, 'hlm-select#zodiac_sign', ARIES_LABEL);
     await wizardContinue(page);
 
-    // Step 3 (Location & notes): Save is still disabled while state and city are unset.
+    // Step 3 (Location & notes): Save stays clickable while state and city are unset; clicking
+    // it explains what is missing instead of silently doing nothing, and creates nothing.
     await expect(heading('Location & notes')).toBeVisible();
-    await expect(saveButton).toBeDisabled();
+    await expect(saveButton).toBeEnabled();
+    await saveButton.click();
+    await expect(page.locator('#state-error')).toHaveText('State is required');
+    // State is a select: focus must really land on it.
+    await expect(page.getByRole('combobox', { name: /^State/ })).toBeFocused();
+    await expect(heading('Location & notes')).toBeVisible();
     await expect(profileRows(page)).toHaveCount(0);
+  });
+
+  test('rejects mobile input that has no digits at all', async ({ page, loginAsAdmin }) => {
+    await loginAsAdmin();
+    await openNewProfileWizard(page);
+
+    await page.locator('#name').fill('No Digits Mobile Test');
+    await page.locator('#matrimony').fill('M-No-Digits');
+    await pickOption(page, 'hlm-select#profile_status', PROFILE_STATUS.NEW);
+
+    const mobileError = page.locator('#mobile-error');
+    for (const junk of ['N/A', 'abc', '-', '   ']) {
+      await page.locator('#mobile').fill(junk);
+      await page.keyboard.press('Tab');
+      await expect(mobileError, `"${junk}" must be rejected`).toHaveText(
+        'Invalid mobile number (e.g., 98765 43210 or +91 98765 43210)',
+      );
+      await wizardContinue(page);
+      await expect(page.locator('#mobile')).toBeVisible(); // still on step 1
+    }
   });
 
   test('rejects an invalid mobile number with its own message, then accepts the fix', async ({
@@ -195,3 +219,71 @@ async function fillRemainingAndSave(page: import('@playwright/test').Page): Prom
   await expect(page).toHaveURL(/\/$/);
   await expect(profileRows(page)).toHaveCount(1);
 }
+
+test.describe('wizard focus and landmarks', () => {
+  const stepRail = (page: import('@playwright/test').Page) =>
+    page.getByRole('navigation', { name: 'Profile creation steps' });
+
+  test('a blocked Continue moves focus to the first invalid field of that step', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    await loginAsAdmin();
+    await openNewProfileWizard(page);
+
+    // Step 1, nothing filled: focus goes to Name (not left on the Continue button).
+    await wizardContinue(page);
+    await expect(page.locator('#name-error')).toHaveText('Name is required');
+    await expect(page.locator('#name')).toBeFocused();
+
+    await page.locator('#name').fill('Focus Test');
+    await page.locator('#matrimony').fill('M-Focus');
+    await page.locator('#mobile').fill('98765 43210');
+    await wizardContinue(page);
+    await expect(page.getByRole('heading', { name: 'Horoscope' })).toBeFocused();
+
+    // Step 2, nothing filled: the first invalid field is the zodiac select.
+    await wizardContinue(page);
+    await expect(page.locator('#zodiac_sign-error')).toHaveText('Zodiac sign is required');
+    await expect(page.locator('hlm-select#zodiac_sign').getByRole('combobox')).toBeFocused();
+
+    // Zodiac chosen, age still empty: now the age input gets focus.
+    await pickOption(page, 'hlm-select#zodiac_sign', ARIES_LABEL);
+    await wizardContinue(page);
+    await expect(page.locator('#age-error')).toHaveText('Age is required');
+    await expect(page.locator('#age')).toBeFocused();
+  });
+
+  test('jumping ahead from the step rail stops at the invalid step and focuses its field', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    await loginAsAdmin();
+    await openNewProfileWizard(page);
+
+    await stepRail(page)
+      .getByRole('button', { name: /Location/ })
+      .click();
+
+    await expect(stepRail(page).locator('[aria-current="step"]')).toContainText('Contact');
+    await expect(page.locator('#name-error')).toHaveText('Name is required');
+    await expect(page.locator('#name')).toBeFocused();
+  });
+
+  test('the live preview is exposed as a landmark at every width', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    await loginAsAdmin();
+    await openNewProfileWizard(page);
+
+    // Wide: the sidebar preview is the complementary landmark; the compact one is hidden.
+    await expect(page.getByRole('complementary', { name: 'Live preview' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Live preview' })).toHaveCount(0);
+
+    // Phone: the compact preview must be a named region, not an unlabelled div.
+    await page.setViewportSize({ width: 390, height: 800 });
+    await expect(page.getByRole('region', { name: 'Live preview' })).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Live preview' })).toHaveCount(0);
+  });
+});

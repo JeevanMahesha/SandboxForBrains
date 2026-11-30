@@ -1,14 +1,36 @@
 import { expect, type Page, test as base } from '@playwright/test';
-import { ADMIN_USER, clearFirestore } from './emulator';
+import {
+  ADMIN_USER,
+  AUTH_SESSION_KEY,
+  PROJECT_ID,
+  adminSessionEntry,
+  clearFirestore,
+} from './emulator';
 
 interface Fixtures {
   /** Auto fixture: every browser test starts from an empty Firestore. */
   resetFirestore: void;
-  /** Logs in through the real login form. Session persistence is per-tab, so this runs per test. */
+  /** Points the app at this worker's own Firestore project before it boots. */
+  workerProject: void;
+  /**
+   * Starts the test signed in as the admin without touching the login form: the Firebase session
+   * entry is written to `sessionStorage` before the app boots (session persistence is per-tab,
+   * so this runs per test) and the app opens on the list. Use `loginThroughForm` where the login
+   * form itself is under test.
+   */
   loginAsAdmin: () => Promise<void>;
+  /** Logs in through the real login form. */
+  loginThroughForm: () => Promise<void>;
 }
 
 export const test = base.extend<Fixtures>({
+  workerProject: [
+    async ({ context }, use) => {
+      await context.addInitScript((id) => localStorage.setItem('e2e-project-id', id), PROJECT_ID);
+      await use();
+    },
+    { auto: true },
+  ],
   resetFirestore: [
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
@@ -18,6 +40,24 @@ export const test = base.extend<Fixtures>({
     { auto: true },
   ],
   loginAsAdmin: async ({ page }, use) => {
+    await use(async () => {
+      const entry = await adminSessionEntry();
+      // The flag makes this a one-off per tab: after the app logs out (or a reload) the entry
+      // must stay gone instead of being written back on the next navigation.
+      await page.addInitScript(
+        ([key, value]) => {
+          if (!sessionStorage.getItem('e2e-session-seeded')) {
+            sessionStorage.setItem('e2e-session-seeded', '1');
+            sessionStorage.setItem(key, value);
+          }
+        },
+        [AUTH_SESSION_KEY, entry],
+      );
+      await page.goto('/');
+      await expect(page).toHaveURL(/\/$/);
+    });
+  },
+  loginThroughForm: async ({ page }, use) => {
     await use(async () => {
       await page.goto('/login');
       await page.locator('#login-email').fill(ADMIN_USER.email);
@@ -43,6 +83,11 @@ export async function pickOption(
 /** Profile cards (desktop grid and mobile list share the same test id; skeletons are excluded). */
 export function profileRows(page: Page) {
   return page.getByTestId('profile-card');
+}
+
+/** Opens the first listed profile in the View or Edit drawer through its card button. */
+export async function openProfileDrawer(page: Page, action: 'View' | 'Edit'): Promise<void> {
+  await profileRows(page).first().getByRole('button', { name: action }).click();
 }
 
 /** The "N profile(s) count next to the pager." footer cell. */
@@ -85,7 +130,8 @@ export interface WizardProfile {
   name: string;
   mobile: string;
   matrimonyId: string;
-  status: string;
+  /** Status option label; omitted keeps the wizard's default (New). */
+  status?: string;
   zodiac: string;
   /** Star option label; omitted leaves the star unset. */
   star?: string;
@@ -102,7 +148,9 @@ export async function fillWizardProfile(page: Page, profile: WizardProfile): Pro
   await page.locator('#name').fill(profile.name);
   await page.locator('#mobile').fill(profile.mobile);
   await page.locator('#matrimony').fill(profile.matrimonyId);
-  await pickOption(page, 'hlm-select#profile_status', profile.status);
+  if (profile.status) {
+    await pickOption(page, 'hlm-select#profile_status', profile.status);
+  }
   await wizardContinue(page);
 
   await pickOption(page, 'hlm-select#zodiac_sign', profile.zodiac);

@@ -6,9 +6,20 @@
  * start with `demo-`: the Firebase SDK and CLI treat such ids as emulator-only.
  */
 
+import { randomUUID } from 'node:crypto';
+
 import type { ProfileDetail } from '../../src/app/models/profile.model';
 
-export const PROJECT_ID = 'demo-profilemanager';
+/** Project the Auth emulator uses for every client (single admin user, never mutated by tests). */
+export const AUTH_PROJECT_ID = 'demo-profilemanager';
+/**
+ * The Firestore project is per Playwright worker, so parallel workers never see each other's
+ * data. `TEST_PARALLEL_INDEX` is set by Playwright in every worker process.
+ */
+export const PROJECT_ID =
+  process.env['TEST_PARALLEL_INDEX'] === undefined
+    ? AUTH_PROJECT_ID
+    : `${AUTH_PROJECT_ID}-w${process.env['TEST_PARALLEL_INDEX']}`;
 export const AUTH_EMULATOR_URL = 'http://127.0.0.1:9099';
 export const FIRESTORE_EMULATOR_URL = 'http://127.0.0.1:8080';
 
@@ -19,7 +30,7 @@ const OWNER_HEADERS = {
   'Content-Type': 'application/json',
 } as const;
 
-const AUTH_API = `${AUTH_EMULATOR_URL}/identitytoolkit.googleapis.com/v1/projects/${PROJECT_ID}`;
+const AUTH_API = `${AUTH_EMULATOR_URL}/identitytoolkit.googleapis.com/v1/projects/${AUTH_PROJECT_ID}`;
 const FIRESTORE_DOCS = `${FIRESTORE_EMULATOR_URL}/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
 
 async function request(url: string, init: RequestInit): Promise<Response> {
@@ -34,7 +45,7 @@ async function request(url: string, init: RequestInit): Promise<Response> {
 
 /** Deletes every account in the Auth emulator. */
 export async function clearAuth(): Promise<void> {
-  await request(`${AUTH_EMULATOR_URL}/emulator/v1/projects/${PROJECT_ID}/accounts`, {
+  await request(`${AUTH_EMULATOR_URL}/emulator/v1/projects/${AUTH_PROJECT_ID}/accounts`, {
     method: 'DELETE',
   });
 }
@@ -52,6 +63,53 @@ export async function createAdminUser(): Promise<void> {
   await request(`${AUTH_API}/accounts:update`, {
     method: 'POST',
     body: JSON.stringify({ localId, customAttributes: JSON.stringify({ admin: true }) }),
+  });
+}
+
+/** Key the Firebase Auth SDK stores the signed-in user under (session persistence). */
+export const AUTH_SESSION_KEY = 'firebase:authUser:demo-api-key:[DEFAULT]';
+
+/**
+ * Signs the admin in through the Auth emulator's REST API and returns the value the Firebase
+ * SDK would keep in `sessionStorage` after a real login, so a test can start already signed in
+ * without driving the login form. Emulator-only: the API key and tokens are the emulator's.
+ */
+export async function adminSessionEntry(): Promise<string> {
+  const response = await request(
+    `${AUTH_EMULATOR_URL}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-api-key`,
+    { method: 'POST', body: JSON.stringify({ ...ADMIN_USER, returnSecureToken: true }) },
+  );
+  const { localId, idToken, refreshToken, expiresIn } = (await response.json()) as {
+    localId: string;
+    idToken: string;
+    refreshToken: string;
+    expiresIn: string;
+  };
+  const now = Date.now();
+  return JSON.stringify({
+    uid: localId,
+    email: ADMIN_USER.email,
+    emailVerified: true,
+    isAnonymous: false,
+    providerData: [
+      {
+        providerId: 'password',
+        uid: ADMIN_USER.email,
+        displayName: null,
+        email: ADMIN_USER.email,
+        phoneNumber: null,
+        photoURL: null,
+      },
+    ],
+    stsTokenManager: {
+      refreshToken,
+      accessToken: idToken,
+      expirationTime: now + Number(expiresIn) * 1000,
+    },
+    createdAt: String(now),
+    lastLoginAt: String(now),
+    apiKey: 'demo-api-key',
+    appName: '[DEFAULT]',
   });
 }
 
@@ -125,16 +183,59 @@ function toFirestoreValue(value: SeedValue): Record<string, unknown> {
   }
 }
 
-/** Writes the given profiles to the `profiles` collection, bypassing security rules. */
+/** Documents per `:commit` request (the Firestore limit is 500 writes per commit). */
+const SEED_BATCH_SIZE = 400;
+
+/**
+ * Writes the given profiles to the `profiles` collection, bypassing security rules. Profiles go
+ * in as a few `:commit` batches rather than one request each: the larger specs seed 60+ rows.
+ */
 export async function seedProfiles(profiles: SeedProfile[]): Promise<void> {
-  for (const profile of profiles) {
-    const fields = Object.fromEntries(
-      Object.entries(profile).map(([key, value]) => [key, toFirestoreValue(value as SeedValue)]),
-    );
-    await request(`${FIRESTORE_DOCS}/profiles`, {
+  const documentsPath = `projects/${PROJECT_ID}/databases/(default)/documents/profiles`;
+  for (let start = 0; start < profiles.length; start += SEED_BATCH_SIZE) {
+    const writes = profiles.slice(start, start + SEED_BATCH_SIZE).map((profile) => ({
+      update: {
+        name: `${documentsPath}/${randomUUID().replaceAll('-', '').slice(0, 20)}`,
+        fields: Object.fromEntries(
+          Object.entries(profile).map(([key, value]) => [
+            key,
+            toFirestoreValue(value as SeedValue),
+          ]),
+        ),
+      },
+    }));
+    await request(`${FIRESTORE_DOCS}:commit`, {
       method: 'POST',
-      body: JSON.stringify({ fields }),
+      body: JSON.stringify({ writes }),
     });
+  }
+}
+
+/** Raw stored `profiles` documents (Firestore REST field maps), read straight from the emulator. */
+export async function readStoredProfiles(): Promise<Record<string, Record<string, unknown>>[]> {
+  const response = await request(`${FIRESTORE_DOCS}/profiles`, { method: 'GET' });
+  const { documents = [] } = (await response.json()) as {
+    documents?: { fields: Record<string, Record<string, unknown>> }[];
+  };
+  return documents.map((d) => d.fields);
+}
+
+/** Status stored in Firestore for the profile with the given name (read straight from the emulator). */
+export async function storedProfileStatus(name: string): Promise<string | undefined> {
+  const response = await request(`${FIRESTORE_DOCS}/profiles`, { method: 'GET' });
+  const { documents = [] } = (await response.json()) as {
+    documents?: { fields: Record<string, { stringValue?: string }> }[];
+  };
+  return documents.find((d) => d.fields['name']?.stringValue === name)?.fields['profileStatusId']
+    ?.stringValue;
+}
+
+/** Deletes every profile document behind the app's back (a loaded list still shows its stale rows). */
+export async function deleteAllProfileDocs(): Promise<void> {
+  const response = await request(`${FIRESTORE_DOCS}/profiles`, { method: 'GET' });
+  const { documents = [] } = (await response.json()) as { documents?: { name: string }[] };
+  for (const d of documents) {
+    await request(`${FIRESTORE_EMULATOR_URL}/v1/${d.name}`, { method: 'DELETE' });
   }
 }
 

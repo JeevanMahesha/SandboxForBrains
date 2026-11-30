@@ -1,18 +1,19 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DOCUMENT } from '@angular/common';
 import {
   Component,
   ElementRef,
+  ErrorHandler,
   Injector,
   afterNextRender,
   computed,
   effect,
   inject,
+  linkedSignal,
   resource,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { FormRoot } from '@angular/forms/signals';
 import { provideIcons } from '@ng-icons/core';
 import {
@@ -24,6 +25,7 @@ import {
   lucidePhone,
   lucidePlus,
   lucideTrash2,
+  lucideX,
 } from '@ng-icons/lucide';
 import { BrnSheetContent } from '@spartan-ng/brain/sheet';
 import { toast } from '@spartan-ng/brain/sonner';
@@ -45,19 +47,20 @@ import { TOOLBAR_ACTIONS } from '../../constant/toolbar.const';
 import { Comment, ProfileDetail } from '../../models/profile.model';
 import { MobileUrlPipe } from '../../pipes/mobile-url.pipe';
 import { TimeAgoPipe } from '../../pipes/time-ago.pipe';
+import { ConfirmService } from '../../services/confirm.service';
+import { ProfileActionsService } from '../../services/profile-actions.service';
 import { ProfilesService } from '../../services/profiles.service';
 import { ViewportService } from '../../services/viewport.service';
 import { ProfileAvatar } from '../shared/profile-avatar/profile-avatar';
 import { ScoreRing } from '../shared/score-ring/score-ring';
 import { StatusMenu } from '../shared/status-menu/status-menu';
-import { ProfileFormFieldsComponent } from './profile-form-fields/profile-form-fields';
+import { ProfileFormFields } from './profile-form-fields/profile-form-fields';
 import { createProfileForm } from './profile-form';
 
 @Component({
   selector: 'app-profile',
   imports: [
     FormRoot,
-    FormsModule,
     DatePipe,
     TimeAgoPipe,
     MobileUrlPipe,
@@ -73,7 +76,7 @@ import { createProfileForm } from './profile-form';
     ...HlmTabsImports,
     HlmSpinner,
     HlmSkeleton,
-    ProfileFormFieldsComponent,
+    ProfileFormFields,
     StatusMenu,
   ],
   templateUrl: './profile.html',
@@ -87,13 +90,18 @@ import { createProfileForm } from './profile-form';
       lucidePhone,
       lucideMessageCircle,
       lucidePencil,
+      lucideX,
     }),
   ],
 })
 export class Profile {
   protected readonly profileService = inject(ProfilesService);
+  private readonly profileActions = inject(ProfileActionsService);
+  private readonly errorHandler = inject(ErrorHandler);
   private readonly viewport = inject(ViewportService);
   private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
+  private readonly confirmService = inject(ConfirmService);
   readonly userActionType = computed(() => this.profileService.drawerState().actionType);
   readonly isOpened = computed(() => this.profileService.drawerState().isOpen);
   readonly isView = computed(() => this.userActionType() === TOOLBAR_ACTIONS.view);
@@ -110,6 +118,16 @@ export class Profile {
   private readonly shared = createProfileForm({
     isView: () => this.isView(),
     save: (profileData) => this.updateProfile(profileData),
+    // Only an ID or number changed from the stored profile is checked, and never against itself.
+    original: () => this.profileResource.value(),
+    // The form model follows the loaded profile (a linkedSignal inside the form).
+    source: () => this.profileResource.value(),
+    findDuplicates: (criteria) =>
+      this.profileService.findDuplicates({
+        ...criteria,
+        excludeId: this.profileService.drawerState().selectedProfileId,
+      }),
+    onDuplicate: () => this.onSubmitAttempt(),
   });
   readonly profileDetailForm = this.shared.profileDetailForm;
   readonly newComment = this.shared.newComment;
@@ -126,7 +144,10 @@ export class Profile {
   }
 
   /** Edit mode splits the form into two tabs; the form state is shared, so nothing is lost. */
-  readonly editTab = signal<'details' | 'notes'>('details');
+  readonly editTab = linkedSignal<'open' | 'closed', 'details' | 'notes'>({
+    source: this.isOpened,
+    computation: () => 'details',
+  });
   readonly noteCount = computed(() => this.profileDetailForm.comments().value().length);
   /** True when a Details field is invalid and its error is visible (touched). */
   readonly detailsHasError = computed(() => {
@@ -145,7 +166,10 @@ export class Profile {
   });
 
   /** View-mode quick note (saved straight away, without entering edit mode). */
-  readonly quickNote = signal('');
+  readonly quickNote = linkedSignal<'open' | 'closed', string>({
+    source: this.isOpened,
+    computation: () => '',
+  });
   readonly noteSaving = signal(false);
   private readonly quickNoteInput = viewChild<ElementRef<HTMLInputElement>>('quickNoteInput');
 
@@ -161,41 +185,110 @@ export class Profile {
 
   constructor() {
     // Start from a blank form whenever the drawer closes, so nothing from a previous profile
-    // reappears next time it opens.
+    // reappears next time it opens. (The quick note and the tab reset themselves: they are
+    // linkedSignals of the open state. Resetting the form is a side effect on the form's
+    // touched/dirty state, so it stays an effect.)
     effect(() => {
       if (this.profileService.drawerState().isOpen === 'closed') {
-        untracked(() => {
-          this.shared.resetForm();
-          this.quickNote.set('');
-          this.editTab.set('details');
-        });
+        untracked(() => this.shared.resetForm());
       }
     });
 
     effect(() => {
       const profileDetail = this.profileResource.value();
       const profileError = this.profileResource.error();
-      if (profileDetail) {
-        this.shared.profileDetail.set(profileDetail);
-      }
       if (profileError) {
         toast.error('Failed to fetch profile');
         this.closeDrawer();
+      } else if (this.profileResource.status() === 'resolved' && profileDetail === null) {
+        // Deleted elsewhere (another tab/session) while the list was stale.
+        toast.error('Profile not found');
+        this.closeDrawer();
+        this.profileService.reloadPage();
       }
-      untracked(() => {
-        if (this.userActionType() === TOOLBAR_ACTIONS.view) {
-          this.profileDetailForm().disabled();
-        }
-      });
     });
   }
 
   copyToClipboard(value: string | null | undefined, label: string): void {
-    this.profileService.copyToClipboard(value, label);
+    this.profileActions.copyToClipboard(value, label);
   }
 
   closeDrawer(): void {
     this.profileService.closeDrawer();
+  }
+
+  /** True in edit mode once a field differs from the stored profile or a typed note is pending. */
+  readonly hasUnsavedChanges = computed(() => {
+    const saved = this.profileResource.value();
+    if (this.isView() || !saved) {
+      return false;
+    }
+    if (this.shared.newComment().trim()) {
+      return true;
+    }
+    const current = this.shared.profileDetail();
+    const fields = [
+      'name',
+      'mobileNumber',
+      'matrimonyId',
+      'profileStatusId',
+      'zodiacSign',
+      'star',
+      'age',
+      'state',
+      'city',
+    ] as const;
+    if (fields.some((field) => (current[field] ?? null) !== (saved[field] ?? null))) {
+      return true;
+    }
+    // Notes are replaced as objects when added or deleted, so identity is enough.
+    const savedNotes = saved.comments ?? [];
+    return (
+      current.comments.length !== savedNotes.length ||
+      current.comments.some((note, index) => note !== savedNotes[index])
+    );
+  });
+
+  private discardPromptOpen = false;
+
+  /** Closes the drawer, first asking whether to throw away unsaved edits. */
+  async requestClose(): Promise<void> {
+    if (!this.hasUnsavedChanges()) {
+      this.closeDrawer();
+      return;
+    }
+    if (this.discardPromptOpen) {
+      return;
+    }
+    this.discardPromptOpen = true;
+    try {
+      const discard = await this.confirmService.confirm({
+        // Explicit id: the drawer is itself a Brain dialog, and an auto-generated id can collide
+        // with it ("Dialog with ID ... already exists"), which made this prompt silently fail.
+        id: 'discard-profile-changes',
+        title: 'Discard changes?',
+        description: 'Your edits to this profile have not been saved and will be lost.',
+        confirmLabel: 'Discard',
+        destructive: true,
+      });
+      if (discard) {
+        this.closeDrawer();
+      }
+    } finally {
+      this.discardPromptOpen = false;
+    }
+  }
+
+  /** Edit mode handles Esc itself (the sheet's own Esc close is off there, see profile.html). */
+  onEscape(event: Event): void {
+    if (this.isView()) {
+      return;
+    }
+    // Handled here: if the same keydown kept bubbling, the overlay dispatcher would hand it to the
+    // discard prompt we are about to open (now the topmost overlay) and dismiss it at once.
+    event.stopPropagation();
+    event.preventDefault();
+    void this.requestClose();
   }
 
   addComment(): void {
@@ -234,8 +327,9 @@ export class Profile {
       }));
       this.quickNote.set('');
       toast.success('Note added');
-      this.profileService.refreshProfiles();
-    } catch {
+      this.profileService.refreshAfterWrite();
+    } catch (error) {
+      this.errorHandler.handleError(error);
       toast.error('Failed to add note');
     } finally {
       this.noteSaving.set(false);
@@ -256,7 +350,17 @@ export class Profile {
       return;
     }
     this.editTab.set('details');
-    afterNextRender(() => first.fieldTree().focusBoundControl(), { injector: this.injector });
+    afterNextRender(
+      () => {
+        // Through the DOM, not focusBoundControl(): that would focus a Spartan select's host
+        // element, which is not focusable, so a select as the first invalid field got no focus.
+        // Controls showing an error carry aria-invalid; they are in DOM order inside the drawer.
+        this.document
+          .querySelector<HTMLElement>('hlm-sheet-content [aria-invalid="true"]')
+          ?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   private async updateProfile(profileData: Partial<ProfileDetail>): Promise<void> {
@@ -264,10 +368,11 @@ export class Profile {
       .updateProfile(this.profileService.drawerState().selectedProfileId!, profileData)
       .then(() => {
         toast.success('Profile updated successfully');
-        this.profileService.refreshProfiles();
+        this.profileService.refreshAfterWrite();
         this.closeDrawer();
       })
-      .catch(() => {
+      .catch((error) => {
+        this.errorHandler.handleError(error);
         toast.error('Failed to update profile');
       });
   }

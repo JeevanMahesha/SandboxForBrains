@@ -1,13 +1,20 @@
 import type { Page } from '@playwright/test';
 import { makeProfile, seedProfiles } from './support/emulator';
-import { expect, openNotesTab, profileRows, test } from './support/fixtures';
+import {
+  expect,
+  fillWizardProfile,
+  openNewProfileWizard,
+  openNotesTab,
+  openProfileDrawer,
+  test,
+} from './support/fixtures';
 
 test.describe('profile comments', () => {
   test('adds and deletes a comment, persisting both changes', async ({ page, loginAsAdmin }) => {
     await seedProfiles([makeProfile(0)]);
     await loginAsAdmin();
 
-    await profileRows(page).first().getByRole('button', { name: 'Edit' }).click();
+    await openProfileDrawer(page, 'Edit');
     await expect(page.getByRole('heading', { name: 'Edit Profile' })).toBeVisible();
 
     await openNotesTab(page);
@@ -22,19 +29,52 @@ test.describe('profile comments', () => {
     await expect(page.getByText('Profile updated successfully')).toBeVisible();
 
     // Reopen to prove the comment round-tripped through Firestore, not just held in form state.
-    await profileRows(page).first().getByRole('button', { name: 'Edit' }).click();
+    await openProfileDrawer(page, 'Edit');
     await openNotesTab(page);
     await expect(page.getByText('Called, will follow up next week')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Delete comment' }).click();
-    await expect(page.getByText('No comments yet.')).toBeVisible();
+    await page.getByRole('button', { name: 'Delete note' }).click();
+    await expect(page.getByText('No notes yet.')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Update Profile' }).click();
+    // The first save's toast may still be on screen, so match the first of the two.
+    await expect(page.getByText('Profile updated successfully').first()).toBeVisible();
+
+    await openProfileDrawer(page, 'Edit');
+    await openNotesTab(page);
+    await expect(page.getByText('No notes yet.')).toBeVisible();
+  });
+
+  test('deleting one note keeps other notes that have the same text', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    const sameText = 'Called, no answer';
+    await seedProfiles([makeProfile(0)]);
+    await loginAsAdmin();
+
+    await openProfileDrawer(page, 'Edit');
+    await openNotesTab(page);
+    for (const note of [sameText, 'A different note', sameText]) {
+      await page.locator('#comment').fill(note);
+      await page.getByRole('button', { name: 'Add note' }).click();
+    }
+    await expect(page.getByRole('button', { name: 'Delete note' })).toHaveCount(3);
+
+    // Delete only the first "Called, no answer"; the second one must survive.
+    await page.getByRole('button', { name: 'Delete note' }).first().click();
+    await expect(page.getByRole('button', { name: 'Delete note' })).toHaveCount(2);
+    await expect(page.getByText(sameText)).toHaveCount(1);
+    await expect(page.getByText('A different note')).toBeVisible();
 
     await page.getByRole('button', { name: 'Update Profile' }).click();
     await expect(page.getByText('Profile updated successfully')).toBeVisible();
 
-    await profileRows(page).first().getByRole('button', { name: 'Edit' }).click();
+    // Persisted: the surviving duplicate is still there after reopening.
+    await openProfileDrawer(page, 'Edit');
     await openNotesTab(page);
-    await expect(page.getByText('No comments yet.')).toBeVisible();
+    await expect(page.getByText(sameText)).toHaveCount(1);
+    await expect(page.getByText('A different note')).toBeVisible();
   });
 
   test('saves a comment that was typed but never explicitly added', async ({
@@ -44,7 +84,7 @@ test.describe('profile comments', () => {
     await seedProfiles([makeProfile(0)]);
     await loginAsAdmin();
 
-    await profileRows(page).first().getByRole('button', { name: 'Edit' }).click();
+    await openProfileDrawer(page, 'Edit');
     await openNotesTab(page);
     await page.locator('#comment').fill('Typed but never clicked Add');
     // Back on Details: the typed note lives in shared form state and is still saved.
@@ -53,15 +93,45 @@ test.describe('profile comments', () => {
 
     await expect(page.getByText('Profile updated successfully')).toBeVisible();
 
-    await profileRows(page).first().getByRole('button', { name: 'Edit' }).click();
+    await openProfileDrawer(page, 'Edit');
     await openNotesTab(page);
     await expect(page.getByText('Typed but never clicked Add')).toBeVisible();
   });
 });
 
+test.describe('note wording', () => {
+  test('the create wizard calls them notes, like the edit drawer does', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    await loginAsAdmin();
+    await openNewProfileWizard(page);
+    await fillWizardProfile(page, {
+      name: 'Wording Test',
+      mobile: '98765 43210',
+      matrimonyId: 'M-Wording',
+      status: 'New',
+      zodiac: 'Mesham (Aries)',
+      age: '27',
+      state: 'Tamil Nadu',
+      city: 'Chennai',
+    });
+
+    await expect(page.getByLabel('Add a note', { exact: true })).toBeVisible();
+    await expect(page.getByPlaceholder('Add a note')).toBeVisible();
+    await expect(page.getByText('No notes yet.')).toBeVisible();
+
+    await page.locator('#comment').fill('First note');
+    await page.getByRole('button', { name: 'Add note' }).click();
+    await expect(page.getByRole('button', { name: 'Delete note' })).toBeVisible();
+    // Wording only: no "comment" left anywhere the user can read it.
+    await expect(page.getByText(/comment/i)).toHaveCount(0);
+  });
+});
+
 test.describe('quick note in the view drawer', () => {
   const openView = async (page: Page) => {
-    await profileRows(page).first().getByRole('button', { name: 'View' }).click();
+    await openProfileDrawer(page, 'View');
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: 'View Profile' })).toBeVisible();
     return dialog;

@@ -1,4 +1,9 @@
-import { PROJECT_ID, clearAuth, createAdminUser, waitForEmulators } from './emulator';
+import {
+  AUTH_PROJECT_ID as PROJECT_ID,
+  clearAuth,
+  createAdminUser,
+  waitForEmulators,
+} from './emulator';
 
 /** Runs once before the whole suite: fresh Auth emulator with a single admin account. */
 export default async function globalSetup(): Promise<void> {

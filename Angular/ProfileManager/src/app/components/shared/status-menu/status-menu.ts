@@ -1,14 +1,16 @@
-import { NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   Component,
   computed,
   ElementRef,
+  ErrorHandler,
   inject,
   Injector,
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { provideIcons } from '@ng-icons/core';
 import { lucideCheck, lucideChevronDown, lucideLoaderCircle } from '@ng-icons/lucide';
@@ -45,9 +47,13 @@ type StatusId = keyof typeof PROFILE_STATUS;
 })
 export class StatusMenu {
   private readonly profileService = inject(ProfilesService);
+  private readonly errorHandler = inject(ErrorHandler);
   protected readonly mobile = inject(ViewportService).isMobile;
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
+
+  /** The trigger button (one is rendered, phone sheet or desktop menu), to hand focus back to. */
+  private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
 
   readonly profileId = input.required<string>();
   readonly statusId = input.required<StatusId | null>();
@@ -88,7 +94,8 @@ export class StatusMenu {
     this.statusChange.emit(next);
     try {
       await this.profileService.updateProfileStatus(this.profileId(), next);
-    } catch {
+    } catch (error) {
+      this.errorHandler.handleError(error);
       if (previous) this.statusChange.emit(previous);
       toast.error('Failed to update status');
       return;
@@ -109,8 +116,9 @@ export class StatusMenu {
   private restoreFocus(): void {
     afterNextRender(
       () => {
-        if (document.activeElement === document.body || document.activeElement === null) {
-          this.host.nativeElement.querySelector('button')?.focus();
+        const active = this.document.activeElement;
+        if (active === this.document.body || active === null) {
+          this.trigger()?.nativeElement.focus();
         }
       },
       { injector: this.injector },
@@ -124,7 +132,8 @@ export class StatusMenu {
     try {
       await this.profileService.updateProfileStatus(id, previous);
       toast.success(`Status restored to ${PROFILE_STATUS[previous]}`);
-    } catch {
+    } catch (error) {
+      this.errorHandler.handleError(error);
       this.statusChange.emit(current);
       toast.error('Failed to undo status change');
     }

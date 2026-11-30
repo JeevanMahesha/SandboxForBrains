@@ -1,8 +1,33 @@
-<hlm-sheet [side]="sheetSide()" [state]="isOpened()" (closed)="closeDrawer()">
+<!--
+  Edit mode takes over closing so unsaved edits are never discarded silently: the sheet's own
+  Esc / outside-click close is off (disableClose is read once, when it opens) and Esc and the X
+  below go through requestClose(). View mode keeps the sheet's default close behaviour.
+-->
+<hlm-sheet
+  [side]="sheetSide()"
+  [state]="isOpened()"
+  [disableClose]="!isView()"
+  (closed)="closeDrawer()"
+>
   <hlm-sheet-content
     *brnSheetContent
     class="flex w-full! flex-col gap-0 data-[side=bottom]:h-[88vh] data-[side=bottom]:rounded-t-3xl data-[side=right]:rounded-l-3xl data-[side=right]:sm:max-w-md! data-[side=right]:lg:max-w-120!"
+    [showCloseButton]="isView()"
+    (keydown.escape)="onEscape($event)"
   >
+    @if (!isView()) {
+      <button
+        type="button"
+        hlmBtn
+        variant="ghost"
+        size="icon-sm"
+        class="absolute end-4 top-4"
+        (click)="requestClose()"
+      >
+        <span class="sr-only">Close</span>
+        <ng-icon hlm size="sm" name="lucideX" />
+      </button>
+    }
     @if (sheetSide() === 'bottom') {
       <div class="bg-muted-foreground/30 mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full"></div>
     }
@@ -33,17 +58,19 @@
           </span>
         </div>
       }
-      <!-- Audit line: exact timestamps are available on hover. -->
+      <!-- Audit line: the exact time is a hover title and also screen-reader-only text. -->
       @if (profileStatusLabel()) {
         @if (profileResource.value(); as profile) {
           <p hlmSheetDescription class="mt-1 text-xs">
             Created
             <span [title]="profile.createdAt | date: DATE_TIME_FORMAT">
               {{ profile.createdAt | date: DATE_FORMAT }}
+              <span class="sr-only">({{ profile.createdAt | date: DATE_TIME_FORMAT }})</span>
             </span>
             · Updated
             <span [title]="profile.updatedAt | date: DATE_TIME_FORMAT">
               {{ profile.updatedAt | timeAgo: DATE_FORMAT }}
+              <span class="sr-only">({{ profile.updatedAt | date: DATE_TIME_FORMAT }})</span>
             </span>
           </p>
         }
@@ -73,7 +100,7 @@
             variant="outline"
             target="_blank"
             rel="noopener noreferrer"
-            class="text-green-700 dark:text-green-400"
+            class="text-success"
             [href]="profileDetailForm.mobileNumber().value() | mobileUrl: 'whatsapp'"
           >
             <ng-icon hlm name="lucideMessageCircle" size="sm" />
@@ -83,7 +110,7 @@
 
         <!-- Contact -->
         <section class="glass flex flex-col gap-3 rounded-2xl p-4">
-          <h4 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Contact</h4>
+          <h4 class="section-label">Contact</h4>
           <dl class="grid grid-cols-2 gap-x-3 gap-y-3 text-sm">
             <div class="min-w-0">
               <dt class="text-xs text-muted-foreground">Mobile Number</dt>
@@ -94,6 +121,7 @@
                   hlmBtn
                   variant="ghost"
                   size="icon-sm"
+                  class="relative after:absolute after:-inset-2 after:content-['']"
                   aria-label="Copy mobile number"
                   (click)="
                     copyToClipboard(profileDetailForm.mobileNumber().value(), 'Mobile Number')
@@ -112,6 +140,7 @@
                   hlmBtn
                   variant="ghost"
                   size="icon-sm"
+                  class="relative after:absolute after:-inset-2 after:content-['']"
                   aria-label="Copy matrimony ID"
                   (click)="copyToClipboard(profileDetailForm.matrimonyId().value(), 'Matrimony ID')"
                 >
@@ -124,9 +153,7 @@
 
         <!-- Horoscope -->
         <section class="glass flex flex-col gap-3 rounded-2xl p-4">
-          <h4 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            Horoscope
-          </h4>
+          <h4 class="section-label">Horoscope</h4>
           <div class="flex items-center gap-4">
             <app-score-ring [score]="profileDetailForm.starMatchScore().value()" [size]="56" />
             <p class="text-sm font-medium">Star Match Score</p>
@@ -153,9 +180,7 @@
 
         <!-- Location -->
         <section class="glass flex flex-col gap-3 rounded-2xl p-4">
-          <h4 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            Location
-          </h4>
+          <h4 class="section-label">Location</h4>
           <dl class="grid grid-cols-2 gap-x-3 gap-y-3 text-sm">
             <div class="col-span-2">
               <dt class="text-xs text-muted-foreground">State and City</dt>
@@ -166,12 +191,7 @@
 
         <!-- Notes timeline -->
         <section class="flex flex-col gap-3" aria-labelledby="notes-heading">
-          <h4
-            id="notes-heading"
-            class="text-xs font-medium tracking-wide text-muted-foreground uppercase"
-          >
-            Notes · {{ noteCount() }}
-          </h4>
+          <h4 id="notes-heading" class="section-label">Notes · {{ noteCount() }}</h4>
 
           <!-- Quick note: saved immediately, without entering edit mode. -->
           <div hlmField>
@@ -222,7 +242,7 @@
               }
             </ol>
           } @else {
-            <p class="text-sm text-muted-foreground">No comments yet.</p>
+            <p class="text-sm text-muted-foreground">No notes yet.</p>
           }
         </section>
       </div>
@@ -236,7 +256,7 @@
           hlmBtn
           class="flex-1"
           (click)="
-            profileService.userActionEvent('edit', profileService.drawerState().selectedProfileId)
+            profileService.openDrawer('edit', profileService.drawerState().selectedProfileId)
           "
         >
           <ng-icon hlm name="lucidePencil" size="sm" />
@@ -276,12 +296,13 @@
                 <label hlmFieldLabel for="comment">Add a note</label>
                 <div class="flex gap-2">
                   <input
+                    #commentInput
                     hlmInput
                     id="comment"
                     class="w-full"
                     placeholder="Add a note"
-                    [ngModelOptions]="{ standalone: true }"
-                    [(ngModel)]="newComment"
+                    [value]="newComment()"
+                    (input)="newComment.set(commentInput.value)"
                     (keydown.enter)="$event.preventDefault(); addComment()"
                   />
                   <button type="button" hlmBtn [disabled]="!newComment()" (click)="addComment()">
@@ -294,7 +315,7 @@
               @if (profileDetailForm.comments().value().length) {
                 <div class="flex flex-col gap-2">
                   @for (comment of profileDetailForm.comments().value(); track $index) {
-                    <div class="rounded-md border bg-muted/40 p-3 text-sm space-y-1">
+                    <div class="rounded-lg border bg-muted/40 p-3 text-sm space-y-1">
                       <div class="flex items-center justify-between gap-2">
                         <p class="text-xs text-muted-foreground">
                           {{ comment.createDateAndTime | date: 'dd/MMM/yy HH:mm' }}
@@ -305,7 +326,7 @@
                           variant="ghost"
                           size="icon-sm"
                           class="text-destructive"
-                          aria-label="Delete comment"
+                          [attr.aria-label]="`Delete note from ${(comment.createDateAndTime | date: 'dd/MMM/yy HH:mm')}: ${comment.value}`"
                           (click)="deleteComment(comment)"
                         >
                           <ng-icon hlm name="lucideTrash2" size="sm" />
@@ -316,7 +337,7 @@
                   }
                 </div>
               } @else {
-                <p class="text-sm text-muted-foreground">No comments yet.</p>
+                <p class="text-sm text-muted-foreground">No notes yet.</p>
               }
             </div>
           </div>
@@ -329,7 +350,7 @@
           type="button"
           hlmBtn
           class="w-full"
-          [disabled]="profileDetailForm().submitting() || profileDetailForm().invalid()"
+          [disabled]="profileDetailForm().submitting()"
           (click)="submitButton.click()"
         >
           @if (profileDetailForm().submitting()) {

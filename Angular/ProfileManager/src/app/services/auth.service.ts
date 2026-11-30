@@ -7,7 +7,7 @@ import {
   UserCredential,
 } from 'firebase/auth';
 
-import { authState$, idToken$ } from '../firebase/firebase-rx';
+import { authState$ } from '../firebase/firebase-rx';
 import { FIREBASE_AUTH } from '../firebase/provide-firebase';
 
 @Service()
@@ -15,9 +15,9 @@ export class AuthService {
   private auth = inject(FIREBASE_AUTH);
 
   readonly user = toSignal(authState$(this.auth), { initialValue: null });
-  readonly idToken = toSignal(idToken$(this.auth), { initialValue: null });
 
-  readonly authInitialized = signal<boolean>(false);
+  private readonly authInitializedState = signal<boolean>(false);
+  readonly authInitialized = this.authInitializedState.asReadonly();
 
   readonly isAuthenticated = computed(() => !!this.user() && this.authInitialized());
 
@@ -35,12 +35,12 @@ export class AuthService {
       const unsubscribe = onAuthStateChanged(
         this.auth,
         () => {
-          this.authInitialized.set(true);
+          this.authInitializedState.set(true);
           unsubscribe();
           resolve();
         },
         () => {
-          this.authInitialized.set(true);
+          this.authInitializedState.set(true);
           unsubscribe();
           resolve();
         },
@@ -56,6 +56,6 @@ export class AuthService {
     await signOut(this.auth);
     // onAuthStateChanged fires after signOut — user signal goes null reactively.
     // Reset authInitialized so waitForAuthInit re-arms for the next login.
-    this.authInitialized.set(false);
+    this.authInitializedState.set(false);
   }
 }

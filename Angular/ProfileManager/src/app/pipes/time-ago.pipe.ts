@@ -11,7 +11,7 @@ const DAY = 24 * HOUR;
  * Anything a day or older falls back to the plain date so it matches other dates on screen.
  * Pure, so the label reflects the moment the view rendered rather than ticking live.
  */
-@Pipe({ name: 'timeAgo', standalone: true, pure: true })
+@Pipe({ name: 'timeAgo' })
 export class TimeAgoPipe implements PipeTransform {
   private readonly locale = inject(LOCALE_ID);
   private readonly formatter = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });

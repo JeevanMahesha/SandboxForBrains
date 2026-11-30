@@ -28,10 +28,16 @@
   --muted-foreground: oklch(0.46 0.03 285);
   --accent: oklch(0.94 0.035 290);
   --accent-foreground: oklch(0.25 0.08 290);
-  --destructive: oklch(0.577 0.245 27.325);
+  /* L 0.577 -> 0.55: error text on the bare page background was 4.36:1, now 4.7:1 (needs 4.5). */
+  --destructive: oklch(0.55 0.245 27.325);
+  /* Positive / contact actions (WhatsApp, finished wizard steps): Tailwind green-700 on light. */
+  --success: oklch(52.7% 0.154 150.069);
   --border: oklch(0.25 0.05 280 / 13%);
-  --input: oklch(0.25 0.05 280 / 16%);
-  --ring: oklch(0.55 0.24 292 / 60%);
+  /* Control boundary and focus colour must be 3:1 against the surface (WCAG 1.4.11): the border was
+     1.4:1 (16% ink) and the focus border 2.5:1 (ring at 60% alpha). Border now 52% ink (about
+     3.2:1 on page, card and popover); the ring is opaque (about 5:1). */
+  --input: oklch(0.25 0.05 280 / 52%);
+  --ring: oklch(0.55 0.24 292);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -72,9 +78,13 @@
   --accent: oklch(1 0 0 / 10%);
   --accent-foreground: oklch(0.97 0.01 285);
   --destructive: oklch(0.704 0.191 22.216);
+  /* Tailwind green-400 on dark. */
+  --success: oklch(79.2% 0.209 151.711);
   --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.68 0.2 292 / 60%);
+  /* Dark: border was 1.7-1.8:1 (15% white), now 30% (about 3.2:1); ring opaque. Inputs also use
+     this token at 30% as their fill (dark:bg-input/30), so that fill is slightly lighter. */
+  --input: oklch(1 0 0 / 30%);
+  --ring: oklch(0.68 0.2 292);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.985 0 0);
@@ -92,9 +102,13 @@
   --score-fill: oklch(0.8 0.13 210);
 }
 
+@theme inline {
+  --color-success: var(--success);
+}
+
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;
@@ -131,6 +145,16 @@ body::before {
   background-image: var(--gradient-primary);
 }
 
+/* Small uppercase caption above a group of fields, filters or stars. */
+@utility section-label {
+  font-size: var(--text-xs);
+  line-height: var(--tw-leading, var(--text-xs--line-height));
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
 @layer components {
   [data-slot='card'],
   [data-slot='sheet-content'],
@@ -152,7 +176,7 @@ body::before {
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   :root {
     --glass-blur: 10px;
   }
@@ -167,10 +191,41 @@ body::before {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+
+  /*
+   * The rule above also freezes loading spinners (a one-iteration, 0.01ms spin looks like a
+   * static icon) and the Spartan spinner only spins under `motion-safe`, so it shows nothing at
+   * all. Spinning is large-scale motion; a slow fade is not, and it still says "working".
+   */
+  .animate-spin,
+  hlm-spinner {
+    animation: reduced-motion-pulse 1.8s ease-in-out infinite !important;
+  }
+
+  @keyframes reduced-motion-pulse {
+    50% {
+      opacity: 0.4;
+    }
+  }
+}
+
+/*
+ * Windows High Contrast (forced colors) replaces every background-color with the page colour, so
+ * the coloured status dots and the card's status edge would vanish. They sit next to the status
+ * name, so the colour is only a visual aid: keep them visible as a solid mark in the text colour.
+ */
+@media (forced-colors: active) {
+  .status-dot {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  :root {
+  /* `:root.dark` also sets --card (higher specificity than a bare `:root`), so name it here too or
+     dark mode keeps its 6% white card. Placed after the dark block so it wins on order. */
+  :root,
+  :root.dark {
     --card: var(--popover);
     --glass-blur: 0px;
   }
@@ -217,5 +272,34 @@ body::before {
 @media (max-width: 767px) {
   body:has([data-add-fab]) [data-sonner-toaster][data-y-position='bottom'] {
     bottom: calc(max(var(--offset), env(safe-area-inset-bottom)) + 4.75rem);
+  }
+}
+
+/* ── Card whose delete is waiting for its undo window ────────────────────── */
+@keyframes delete-drain {
+  to {
+    transform: scaleX(0);
+  }
+}
+@keyframes delete-collapse {
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+.delete-drain {
+  transform-origin: left;
+  animation: delete-drain 6000ms linear forwards;
+}
+.delete-collapse {
+  animation: delete-collapse 300ms ease forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* The seconds still count down in text; the bar just stays full and the card leaves at once. */
+  .delete-drain {
+    animation: none;
+  }
+  .delete-collapse {
+    animation-duration: 1ms;
   }
 }

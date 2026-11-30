@@ -14,6 +14,7 @@ import {
   StarKey,
   ZODIAC_LIST,
   ZodiacKey,
+  citiesOf,
 } from '../../../constant/common.const';
 import { ScoreRing } from '../../shared/score-ring/score-ring';
 import { ProfileDetail } from '../../../models/profile.model';
@@ -35,7 +36,7 @@ export type FieldGroup = 'contact' | 'astro' | 'age' | 'place';
   templateUrl: './profile-form-fields.html',
   host: { class: 'flex flex-col gap-4' },
 })
-export class ProfileFormFieldsComponent {
+export class ProfileFormFields {
   readonly profileDetailForm = input.required<FieldTree<ProfileDetail>>();
   /** Limits which field groups render (default: all, as in the edit drawer). */
   readonly groups = input<readonly FieldGroup[] | null>(null);
@@ -82,12 +83,7 @@ export class ProfileFormFieldsComponent {
     return score === undefined ? key : `${key} (${score})`;
   };
 
-  readonly cityList = computed(
-    () =>
-      DISTRICT_LIST[
-        this.profileDetailForm().state().value() as keyof typeof DISTRICT_LIST
-      ] as unknown as string[],
-  );
+  readonly cityList = computed(() => citiesOf(this.profileDetailForm().state().value()));
   readonly cityPlaceholder = computed(() =>
     this.profileDetailForm().state().value() ? 'Select City' : 'Select a state to choose a city',
   );

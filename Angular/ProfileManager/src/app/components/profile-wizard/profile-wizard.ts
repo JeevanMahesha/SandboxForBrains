@@ -4,13 +4,13 @@ import {
   computed,
   DestroyRef,
   ElementRef,
+  ErrorHandler,
   inject,
   signal,
   viewChild,
   afterNextRender,
   Injector,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { FormRoot } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { provideIcons } from '@ng-icons/core';
@@ -32,11 +32,8 @@ import { NOT_SPECIFIED_LABEL } from '../../constant/common.const';
 import { Comment, ProfileDetail } from '../../models/profile.model';
 import { ProfilesService } from '../../services/profiles.service';
 import { toCanonicalMobileNumber } from '../../utils/mobile-number.util';
-import { createProfileForm } from '../profile/profile-form';
-import {
-  FieldGroup,
-  ProfileFormFieldsComponent,
-} from '../profile/profile-form-fields/profile-form-fields';
+import { createProfileForm, DEFAULT_PROFILE_STATUS } from '../profile/profile-form';
+import { FieldGroup, ProfileFormFields } from '../profile/profile-form-fields/profile-form-fields';
 import { ProfileAvatar } from '../shared/profile-avatar/profile-avatar';
 import { ScoreRing } from '../shared/score-ring/score-ring';
 
@@ -57,17 +54,16 @@ const REQUIRED_MARKS =
 const STAR_HELPER =
   "[&_[data-slot=field]:has(hlm-select[id^=star]_[role=combobox]:disabled)]:after:content-['Choose_a_zodiac_sign_first'] [&_[data-slot=field]:has(hlm-select[id^=star]_[role=combobox]:disabled)]:after:text-sm [&_[data-slot=field]:has(hlm-select[id^=star]_[role=combobox]:disabled)]:after:text-muted-foreground";
 
-const STEPS: readonly WizardStep[] = [
+const STEPS: readonly [WizardStep, ...WizardStep[]] = [
   { title: 'Contact', hint: 'Name, phone, ID', groups: ['contact'] },
   { title: 'Horoscope', hint: 'Zodiac, star, age', groups: ['astro', 'age'] },
-  { title: 'Location & notes', hint: 'State, city, comments', groups: ['place'] },
+  { title: 'Location & notes', hint: 'State, city, notes', groups: ['place'] },
 ];
 
 @Component({
   selector: 'app-profile-wizard',
   imports: [
     FormRoot,
-    FormsModule,
     DatePipe,
     NgTemplateOutlet,
     RouterLink,
@@ -79,7 +75,7 @@ const STEPS: readonly WizardStep[] = [
     HlmSpinner,
     ...HlmFieldImports,
     ...HlmIconImports,
-    ProfileFormFieldsComponent,
+    ProfileFormFields,
   ],
   templateUrl: './profile-wizard.html',
   providers: [
@@ -89,21 +85,28 @@ const STEPS: readonly WizardStep[] = [
 })
 export default class ProfileWizard {
   private readonly profileService = inject(ProfilesService);
+  private readonly errorHandler = inject(ErrorHandler);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly steps = STEPS;
-  readonly formClass = `glass-strong flex min-w-0 flex-col gap-5 rounded-3xl p-5 md:p-7 ${REQUIRED_MARKS} ${STAR_HELPER}`;
+  readonly formClass = `glass-strong flex min-w-0 flex-col gap-5 rounded-2xl p-5 md:p-7 ${REQUIRED_MARKS} ${STAR_HELPER}`;
   readonly NOT_SPECIFIED = NOT_SPECIFIED_LABEL;
   readonly stepIndex = signal(0);
-  readonly step = computed(() => STEPS[this.stepIndex()]);
+  readonly step = computed(() => STEPS[this.stepIndex()] ?? STEPS[0]);
   readonly isLastStep = computed(() => this.stepIndex() === STEPS.length - 1);
   readonly progressWidth = computed(() => ['w-1/3', 'w-2/3', 'w-full'][this.stepIndex()]);
 
   private readonly stepHeading = viewChild<ElementRef<HTMLElement>>('stepHeading');
 
-  private readonly shared = createProfileForm({ save: (data) => this.addProfile(data) });
+  private readonly shared = createProfileForm({
+    save: (data) => this.addProfile(data),
+    findDuplicates: (criteria) => this.profileService.findDuplicates(criteria),
+    // On save, a taken ID or number may belong to an earlier step: jump back to it.
+    onDuplicate: () => this.onSubmitAttempt(),
+  });
   readonly profileDetailForm = this.shared.profileDetailForm;
   readonly newComment = this.shared.newComment;
   readonly profileStatusLabel = this.shared.profileStatusLabel;
@@ -123,7 +126,7 @@ export default class ProfileWizard {
   /** Set once the profile is saved so the post-save navigation is never treated as discarding. */
   private saved = false;
 
-  /** True when something was typed or chosen (the untouched "+91" prefix does not count). */
+  /** True when something was typed or chosen (the untouched "+91" prefix and default status do not count). */
   private readonly isDirty = computed(() => {
     const f = this.profileDetailForm;
     const mobile = f.mobileNumber().value().trim();
@@ -131,7 +134,7 @@ export default class ProfileWizard {
       f.name().value() ||
       f.matrimonyId().value() ||
       (mobile && mobile !== '+91') ||
-      f.profileStatusId().value() ||
+      f.profileStatusId().value() !== DEFAULT_PROFILE_STATUS ||
       f.zodiacSign().value() ||
       f.star().value() ||
       f.age().value() !== null ||
@@ -152,7 +155,7 @@ export default class ProfileWizard {
   }
 
   /** Gap between the layout viewport bottom and the on-screen keyboard, so the bar rides above it. */
-  private readonly actionBar = viewChild<ElementRef<HTMLElement>>('actionBar');
+  protected readonly keyboardInset = signal(0);
 
   constructor() {
     afterNextRender(() => {
@@ -163,8 +166,7 @@ export default class ProfileWizard {
           viewport.scale > 1.01
             ? 0
             : Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
-        const bar = this.actionBar()?.nativeElement;
-        if (bar) bar.style.bottom = `${Math.round(inset)}px`;
+        this.keyboardInset.set(Math.round(inset));
       };
       viewport.addEventListener('resize', update);
       viewport.addEventListener('scroll', update);
@@ -213,8 +215,48 @@ export default class ProfileWizard {
     return fields.every((field) => field().valid() || field().disabled());
   }
 
-  next(): void {
-    if (this.isLastStep() || !this.stepValid(this.stepIndex())) return;
+  /** True while the step 1 duplicate lookup runs, so a double click does not start two. */
+  private readonly checkingDuplicates = signal(false);
+
+  /** Step 1 holds the Matrimony ID and mobile number: make sure neither is already taken. */
+  private async stepOneIsFree(): Promise<boolean> {
+    if (this.checkingDuplicates()) return false;
+    this.checkingDuplicates.set(true);
+    try {
+      return await this.shared.checkDuplicates();
+    } finally {
+      this.checkingDuplicates.set(false);
+    }
+  }
+
+  /**
+   * After a step was refused because of an invalid field, put keyboard and screen-reader focus on
+   * the first invalid one (the messages are already announced, but focus would stay on the button).
+   * Runs after any step change, so it also overrides the new step heading's focus.
+   */
+  private focusFirstInvalid(index: number): void {
+    const hasInvalid = this.stepFields(index).some(
+      (field) => field().invalid() && !field().disabled(),
+    );
+    if (!hasInvalid) return;
+    afterNextRender(
+      () => {
+        // The controls that show an error carry aria-invalid, in DOM order, and only the current
+        // step is rendered. Going through the DOM (not focusBoundControl) matters for the Spartan
+        // selects: Signal Forms would focus their non-focusable host element and nothing happens.
+        this.host.nativeElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  async next(): Promise<void> {
+    if (this.isLastStep()) return;
+    if (!this.stepValid(this.stepIndex())) {
+      this.focusFirstInvalid(this.stepIndex());
+      return;
+    }
+    if (this.stepIndex() === 0 && !(await this.stepOneIsFree())) return;
     this.setStep(this.stepIndex() + 1);
   }
 
@@ -223,7 +265,7 @@ export default class ProfileWizard {
   }
 
   /** Rail navigation: backwards is free, forwards needs every step in between to be valid. */
-  goTo(target: number): void {
+  async goTo(target: number): Promise<void> {
     if (target <= this.stepIndex()) {
       this.setStep(target);
       return;
@@ -231,9 +273,11 @@ export default class ProfileWizard {
     for (let i = this.stepIndex(); i < target; i++) {
       if (!this.stepValid(i)) {
         this.setStep(i);
+        this.focusFirstInvalid(i);
         return;
       }
     }
+    if (this.stepIndex() === 0 && !(await this.stepOneIsFree())) return;
     this.setStep(target);
   }
 
@@ -244,11 +288,26 @@ export default class ProfileWizard {
     afterNextRender(() => this.stepHeading()?.nativeElement.focus(), { injector: this.injector });
   }
 
+  /**
+   * Runs on every submit attempt. If validation fails, show the first step that holds an error
+   * (it may not be the visible one) and focus the first invalid field, so the click is never a
+   * silent no-op. The submit itself marks every field touched, which reveals the messages.
+   */
+  onSubmitAttempt(): void {
+    if (!this.profileDetailForm().errorSummary().length) return;
+    const stepWithError = [0, 1, 2].find((index) =>
+      this.stepFields(index).some((field) => field().invalid() && !field().disabled()),
+    );
+    const target = stepWithError ?? this.stepIndex();
+    this.setStep(target);
+    this.focusFirstInvalid(target);
+  }
+
   /** Enter in a text input advances the wizard instead of submitting a half-filled form. */
   onEnter(event: Event): void {
     if (this.isLastStep() || !(event.target instanceof HTMLInputElement)) return;
     event.preventDefault();
-    this.next();
+    void this.next();
   }
 
   addComment(): void {
@@ -265,10 +324,11 @@ export default class ProfileWizard {
       .then(() => {
         this.saved = true;
         toast.success('Profile added successfully');
-        this.profileService.refreshProfiles();
+        this.profileService.showFirstPageUnfiltered();
         void this.router.navigate(['/']);
       })
-      .catch(() => {
+      .catch((error) => {
+        this.errorHandler.handleError(error);
         toast.error('Failed to add profile');
       });
   }

@@ -14,8 +14,8 @@
       <ng-icon hlm size="sm" [name]="themeIcon()" />
     </button>
 
-    <!-- Search (desktop only; on mobile it lives in the Filters sheet) -->
-    <div class="relative hidden md:block md:w-56 lg:w-60">
+    <!-- Search: always on the toolbar. On phones it is a full-width row under the buttons. -->
+    <div class="relative order-last w-full md:order-none md:w-56 lg:w-60">
       <ng-icon
         hlm
         name="lucideSearch"
@@ -25,7 +25,8 @@
       <input
         hlmInput
         type="text"
-        placeholder="Search by ID or phone"
+        aria-label="Search profiles"
+        placeholder="Search by full ID or phone"
         class="w-full pr-8 pl-8"
         [formField]="filterForm.searchQuery"
         (keydown.enter)="flushSearch()"
@@ -66,8 +67,9 @@
           </hlm-select-content>
         </hlm-select>
       </div>
+      <label for="sort_order_filter" class="sr-only">Sort order</label>
       <hlm-select [formField]="filterForm.viewOrderCheck" [itemToString]="sortOrderToLabel">
-        <hlm-select-trigger class="w-36">
+        <hlm-select-trigger class="w-36" buttonId="sort_order_filter">
           <hlm-select-value placeholder="Sort order" />
         </hlm-select-trigger>
         <hlm-select-content *hlmSelectPortal>
@@ -94,19 +96,26 @@
       hlmBtn
       variant="outline"
       class="relative flex-1 max-md:h-11 md:hidden"
+      [attr.aria-label]="filtersLabel()"
       (click)="filterSheetOpen.set('open')"
     >
       <ng-icon hlm name="lucideSlidersHorizontal" size="sm" />
       Filters
-      @if (filterHasValue()) {
-        <span hlmBadge class="absolute -top-2 -right-2 size-5 rounded-full p-0 text-[10px]">!</span>
+      @if (activeFilterCount() > 0) {
+        <span
+          hlmBadge
+          aria-hidden="true"
+          class="absolute -top-2 -right-2 size-5 rounded-full p-0 text-[10px]"
+        >
+          {{ activeFilterCount() }}
+        </span>
       }
     </button>
 
     <div class="flex items-center gap-2 md:ml-auto">
       <!-- Desktop/tablet: the reference sheets are one click away; phones use the menu below. -->
       <div
-        class="border-border hidden items-center gap-1 rounded-xl border p-1 md:flex"
+        class="border-border hidden items-center gap-1 rounded-lg border p-1 md:flex"
         role="group"
         aria-label="Reference"
       >
@@ -202,6 +211,38 @@
       </hlm-dropdown-menu>
     </ng-template>
   </div>
+
+  <!-- Phones: the active filters, each removable without opening the sheet -->
+  @if (activeFilterCount() > 0) {
+    <div class="flex flex-wrap gap-2 md:hidden" role="group" aria-label="Active filters">
+      @if (filterForm.profileStatus().value(); as key) {
+        <button
+          type="button"
+          [class]="filterChipClass"
+          [attr.aria-label]="`Remove filter ${statusToLabel(key)}`"
+          (click)="filterForm.profileStatus().value.set(null)"
+        >
+          <span
+            aria-hidden="true"
+            [class]="`size-2 shrink-0 rounded-full ${statusDot[key]}`"
+          ></span>
+          {{ statusToLabel(key) }}
+          <ng-icon hlm name="lucideX" size="xs" aria-hidden="true" />
+        </button>
+      }
+      @if (filterForm.starMatchScore().value(); as score) {
+        <button
+          type="button"
+          [class]="filterChipClass"
+          [attr.aria-label]="`Remove filter Score ${score}`"
+          (click)="filterForm.starMatchScore().value.set(null)"
+        >
+          Score {{ score }}
+          <ng-icon hlm name="lucideX" size="xs" aria-hidden="true" />
+        </button>
+      }
+    </div>
+  }
 </div>
 
 <!-- Phones: floating Add Profile button (outside .glass: backdrop-filter would trap fixed) -->
@@ -209,7 +250,7 @@
   type="button"
   hlmBtn
   data-add-fab
-  class="fixed right-4 bottom-4 z-40 size-14 rounded-full shadow-lg md:hidden"
+  class="fixed right-4 bottom-4 z-40 size-14 rounded-full shadow-[0_8px_20px_-10px_var(--primary),0_10px_15px_-3px_rgb(0_0_0/0.1)] md:hidden"
   aria-label="Add Profile"
   (click)="addNewProfileAction()"
 >
@@ -227,33 +268,10 @@
     </hlm-sheet-header>
 
     <div class="flex flex-col gap-4">
-      <div class="relative">
-        <ng-icon
-          hlm
-          name="lucideSearch"
-          size="sm"
-          class="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2"
-        />
-        <input
-          hlmInput
-          type="text"
-          placeholder="Search by ID or phone"
-          class="w-full pr-8 pl-8"
-          [formField]="filterForm.searchQuery"
-          (keydown.enter)="flushSearch()"
-        />
-        @if (searchLoading()) {
-          <hlm-spinner
-            aria-label="Searching"
-            class="text-muted-foreground absolute top-1/2 right-2.5 -translate-y-1/2 text-base"
-          />
-        }
-      </div>
-
       <div class="flex flex-col gap-2">
-        <span class="text-muted-foreground text-xs font-semibold uppercase">Sort</span>
+        <label for="sort_order_filter_sheet" class="section-label">Sort</label>
         <hlm-select [formField]="filterForm.viewOrderCheck" [itemToString]="sortOrderToLabel">
-          <hlm-select-trigger class="w-full">
+          <hlm-select-trigger class="w-full" buttonId="sort_order_filter_sheet">
             <hlm-select-value placeholder="Sort order" />
           </hlm-select-trigger>
           <hlm-select-content *hlmSelectPortal>
@@ -264,27 +282,33 @@
       </div>
 
       <div class="flex flex-col gap-2">
-        <span class="text-muted-foreground text-xs font-semibold uppercase">Profile Status</span>
+        <span class="section-label">Profile Status</span>
         <app-status-chips [profileStatus]="filterForm.profileStatus" />
       </div>
 
       <div class="flex flex-col gap-2">
-        <span class="text-muted-foreground text-xs font-semibold uppercase">Star Match Score</span>
-        <app-filter-selects [starMatchScore]="filterForm.starMatchScore" />
+        <span class="section-label">Star Match Score</span>
+        <app-filter-selects
+          triggerId="star_match_filter_sheet"
+          [starMatchScore]="filterForm.starMatchScore"
+        />
       </div>
     </div>
 
-    <hlm-sheet-footer>
+    <hlm-sheet-footer class="flex flex-row gap-2">
       <button
         type="button"
         hlmBtn
         variant="outline"
-        class="w-full"
-        [disabled]="!filterHasValue()"
-        (click)="clearForm()"
+        class="flex-1"
+        [disabled]="!sheetHasValue()"
+        (click)="clearSheetFilters()"
       >
         <ng-icon hlm name="lucideFilterX" size="sm" />
         Clear
+      </button>
+      <button type="button" hlmBtn class="flex-[2]" (click)="filterSheetOpen.set('closed')">
+        Show {{ totalCount() }} {{ totalCount() === 1 ? 'profile' : 'profiles' }}
       </button>
     </hlm-sheet-footer>
   </hlm-sheet-content>

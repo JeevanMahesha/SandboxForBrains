@@ -35,22 +35,37 @@
 
 <ng-template #starBody>
   @for (group of starGroups; track group.score) {
-    <li class="hover:bg-muted/50 flex items-start gap-4 rounded-xl p-2.5">
+    <li class="hover:bg-muted/50 flex items-start gap-4 rounded-lg p-2.5">
       <div class="min-w-14 shrink-0">
         <p
           class="bg-gradient-brand bg-clip-text text-2xl leading-tight font-extrabold tracking-tight text-transparent tabular-nums"
         >
           {{ group.score }}
         </p>
-        <p class="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
+        <p class="section-label">
           {{ group.stars.length }} {{ group.stars.length === 1 ? 'star' : 'stars' }}
         </p>
       </div>
-      <div class="flex flex-wrap gap-1.5 pt-1">
-        @for (star of group.stars; track star) {
-          <span hlmBadge variant="secondary" class="border-border">{{ star }}</span>
+      <!-- One line per star: its name, then the sign(s) it falls in (two for nine of the stars). -->
+      <dl class="flex min-w-0 flex-1 flex-col">
+        @for (item of group.stars; track item.star) {
+          <div
+            class="border-border grid grid-cols-[7rem_1fr] items-center gap-2 border-t px-1 py-1.5 text-sm first:border-t-0"
+          >
+            <dt class="font-semibold">{{ item.star }}</dt>
+            <dd class="flex flex-wrap gap-x-3 gap-y-0.5">
+              @for (sign of item.signs; track sign) {
+                <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span [class]="sign | zodiacColor">
+                    <ng-icon hlm size="sm" [name]="sign | zodiacIcon" />
+                  </span>
+                  <span class="text-muted-foreground">{{ sign | zodiacLabel }}</span>
+                </span>
+              }
+            </dd>
+          </div>
         }
-      </div>
+      </dl>
     </li>
   }
 </ng-template>

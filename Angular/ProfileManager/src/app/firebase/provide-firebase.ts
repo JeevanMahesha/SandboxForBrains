@@ -1,4 +1,4 @@
-import { InjectionToken, makeEnvironmentProviders } from '@angular/core';
+import { ErrorHandler, InjectionToken, makeEnvironmentProviders } from '@angular/core';
 import { FirebaseApp, FirebaseOptions, initializeApp } from 'firebase/app';
 import {
   Auth,
@@ -7,18 +7,17 @@ import {
   getAuth,
   setPersistence,
 } from 'firebase/auth';
-import {
-  Firestore,
-  connectFirestoreEmulator,
-  initializeFirestore,
-  memoryLocalCache,
-  persistentLocalCache,
-  persistentSingleTabManager,
-} from 'firebase/firestore';
+import type { FirestoreHandle } from './firestore';
 
 export const FIREBASE_APP = new InjectionToken<FirebaseApp>('FirebaseApp');
 export const FIREBASE_AUTH = new InjectionToken<Auth>('FirebaseAuth');
-export const FIRESTORE = new InjectionToken<Firestore>('Firestore');
+/**
+ * Loads Firestore on first use and returns the same handle afterwards. Calling it is what
+ * downloads the Firestore code (a separate chunk), so a page that never touches data, such as
+ * `/login`, never pays for it. A failed load (for example a network error while fetching the
+ * chunk) is not remembered, so the next call tries again.
+ */
+export const FIRESTORE = new InjectionToken<() => Promise<FirestoreHandle>>('Firestore');
 
 /** Local emulator endpoints. Must match the `emulators` block in firebase.json. */
 export const EMULATOR_HOSTS = {
@@ -42,6 +41,14 @@ export function provideFirebase(config: FirebaseOptions, options: ProvideFirebas
     );
   }
 
+  // The reverse also holds: a `demo-` id is not a real project, so without the emulators it would
+  // quietly talk to a backend that does not exist. Fail at startup instead.
+  if (!useEmulators && config.projectId?.startsWith('demo-')) {
+    throw new Error(
+      `provideFirebase: the "demo-" projectId "${config.projectId}" requires useEmulators.`,
+    );
+  }
+
   return makeEnvironmentProviders([
     {
       provide: FIREBASE_APP,
@@ -49,14 +56,14 @@ export function provideFirebase(config: FirebaseOptions, options: ProvideFirebas
     },
     {
       provide: FIREBASE_AUTH,
-      deps: [FIREBASE_APP],
-      useFactory: (app: FirebaseApp) => {
+      deps: [FIREBASE_APP, ErrorHandler],
+      useFactory: (app: FirebaseApp, errorHandler: ErrorHandler) => {
         const auth = getAuth(app);
         if (useEmulators) {
           connectAuthEmulator(auth, EMULATOR_HOSTS.auth, { disableWarnings: true });
         }
         setPersistence(auth, browserSessionPersistence).catch((error) => {
-          console.error('Error setting auth persistence:', error);
+          errorHandler.handleError(error);
         });
         return auth;
       },
@@ -65,22 +72,28 @@ export function provideFirebase(config: FirebaseOptions, options: ProvideFirebas
       provide: FIRESTORE,
       deps: [FIREBASE_APP],
       useFactory: (app: FirebaseApp) => {
-        if (useEmulators) {
-          // In-memory cache only: e2e runs must not carry IndexedDB state between tests.
-          const firestore = initializeFirestore(app, { localCache: memoryLocalCache() });
-          connectFirestoreEmulator(
-            firestore,
-            EMULATOR_HOSTS.firestore.host,
-            EMULATOR_HOSTS.firestore.port,
-          );
-          return firestore;
-        }
-        // persistentSingleTabManager pairs well with browserSessionPersistence:
-        // each tab owns its own session, and IndexedDB cache speeds up repeat reads
-        // within that same tab without leaking data across tabs.
-        return initializeFirestore(app, {
-          localCache: persistentLocalCache({ tabManager: persistentSingleTabManager(undefined) }),
-        });
+        let handle: Promise<FirestoreHandle> | undefined;
+        const create = async (): Promise<FirestoreHandle> => {
+          // Firestore Lite: the app only issues one-shot reads and writes, never listeners, and
+          // Lite keeps no cache at all, so no profile is ever stored in the browser. It is also a
+          // fraction of the size of the full SDK, and it is imported dynamically so it is not
+          // part of the initial bundle.
+          const api = await import('firebase/firestore/lite');
+          const db = api.getFirestore(app);
+          if (useEmulators) {
+            api.connectFirestoreEmulator(
+              db,
+              EMULATOR_HOSTS.firestore.host,
+              EMULATOR_HOSTS.firestore.port,
+            );
+          }
+          return { api, db, profiles: api.collection(db, 'profiles') };
+        };
+        return () =>
+          (handle ??= create().catch((error: unknown) => {
+            handle = undefined;
+            throw error;
+          }));
       },
     },
   ]);

@@ -1,40 +1,53 @@
 # ProfileManager
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 20.3.7.
+An Angular 22 single-page app for managing matrimony profiles. It talks straight to Firebase (Auth
+and Firestore) from the browser; there is no backend server. UI is Spartan-ng and Tailwind CSS 4.
 
-## Development server
+Architecture, conventions and the reasons behind them live in [CLAUDE.md](CLAUDE.md). This file
+only covers getting the project running.
 
-To start a local development server, run:
+## Prerequisites
 
-```bash
-ng serve
-```
+- **Node.js 24** (see `.node-version`; `package.json` requires `>=24.0.0` and `.npmrc` enforces it).
+- **pnpm 12** (`pnpm --version`; the lockfile format needs it).
+- **Java** for the Firestore emulator (see [Testing](#testing)).
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
-
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+## Setup
 
 ```bash
-ng generate component component-name
+pnpm install --frozen-lockfile
+cp src/environments/environment.template.ts src/environments/environment.ts
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+Then fill in your Firebase web config in `src/environments/environment.ts`. That file is
+gitignored and the app will not build without it. It must keep `useEmulators: false`.
+
+## Commands
+
+Run everything from this folder (`Angular/ProfileManager`).
 
 ```bash
-ng generate --help
+pnpm start            # dev server at http://localhost:4200
+pnpm build            # production build into dist/ (size budgets are enforced)
+pnpm watch            # development build, rebuilds on change
+pnpm lint             # ESLint over src (pnpm lint:fix to fix)
+pnpm format           # Prettier over src and e2e (pnpm format:check to only check)
+pnpm emulators        # Firebase Auth and Firestore emulators (project demo-profilemanager)
+pnpm start:e2e        # dev server wired to the emulators on http://127.0.0.1:4300
+pnpm e2e              # end-to-end tests (see below)
 ```
 
-## Building
+A Husky pre-commit hook runs `lint-staged` (ESLint and Prettier on staged files).
 
-To build the project run:
+## Deploying
 
 ```bash
-ng build
+pnpm run firebase:deploy
 ```
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+This runs `pnpm lint`, `pnpm format:check`, the full `pnpm e2e` suite and a production
+`pnpm build`, and only then `firebase deploy --only hosting:profilearc,firestore` (hosting,
+Firestore rules and indexes). If any step fails, nothing is deployed.
 
 ## Testing
 
@@ -80,6 +93,7 @@ forces a channel explicitly.
 - All emulator commands pass `--project demo-profilemanager`, so the default project in
   `.firebaserc` is never used.
 
-## Additional Resources
+## Further reading
 
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+- [CLAUDE.md](CLAUDE.md): architecture, data layer, forms, UI system and testing conventions.
+- [Angular CLI reference](https://angular.dev/tools/cli).

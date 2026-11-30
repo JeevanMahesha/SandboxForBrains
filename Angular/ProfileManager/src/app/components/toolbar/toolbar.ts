@@ -1,4 +1,12 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  ErrorHandler,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { debounce, Debouncer, form, FormField } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 import { provideIcons } from '@ng-icons/core';
@@ -15,6 +23,7 @@ import {
   lucideSun,
   lucideUser,
   lucideUserPlus,
+  lucideX,
 } from '@ng-icons/lucide';
 import { BrnDialogState } from '@spartan-ng/brain/dialog';
 import { BrnSheetContent } from '@spartan-ng/brain/sheet';
@@ -33,8 +42,8 @@ import { ProfilesService } from '../../services/profiles.service';
 import { ThemeService } from '../../services/theme.service';
 import { StarMatch } from '../star-match/star-match';
 import { ZodiacSigns } from '../zodiac-signs/zodiac-signs';
-import FilterSelects from './filter-selects/filter-selects';
-import StatusChips from './status-chips/status-chips';
+import { FilterSelects } from './filter-selects/filter-selects';
+import { StatusChips } from './status-chips/status-chips';
 
 type StatusKey = keyof typeof PROFILE_STATUS;
 
@@ -82,11 +91,13 @@ const searchDebouncer: Debouncer<string> = ({ state }, abortSignal) => {
       lucideMonitor,
       lucideSlidersHorizontal,
       lucideUser,
+      lucideX,
     }),
   ],
 })
 export class Toolbar {
   private readonly router = inject(Router);
+  private readonly errorHandler = inject(ErrorHandler);
   private readonly profileService = inject(ProfilesService);
   protected readonly authService = inject(AuthService);
   protected readonly themeService = inject(ThemeService);
@@ -130,6 +141,24 @@ export class Toolbar {
   readonly filterSheetOpen = signal<BrnDialogState>('closed');
 
   readonly filterHasValue = this.profileService.filterHasValue;
+  protected readonly totalCount = this.profileService.totalCount;
+
+  /** Filters the phone sheet owns and shows as chips: status and star-match score. */
+  readonly activeFilterCount = computed(() => {
+    const { profileStatus, starMatchScore } = this.profileService.filterOptions();
+    return (profileStatus != null ? 1 : 0) + (starMatchScore != null ? 1 : 0);
+  });
+  readonly filtersLabel = computed(() => {
+    const count = this.activeFilterCount();
+    return count > 0 ? `Filters, ${count} active` : 'Filters';
+  });
+  /** Clear in the sheet is useful while any of its controls (filters or sort) is not default. */
+  readonly sheetHasValue = computed(
+    () =>
+      this.activeFilterCount() > 0 || this.profileService.filterOptions().viewOrderCheck !== true,
+  );
+  protected readonly filterChipClass =
+    'bg-primary/10 text-primary inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium';
 
   constructor() {
     const searchQuery = computed(() => this.profileService.filterOptions().searchQuery);
@@ -175,11 +204,19 @@ export class Toolbar {
       })
       .catch((error) => {
         toast.error('Failed to log out');
-        console.error('Error logging out:', error);
+        this.errorHandler.handleError(error);
       });
   }
 
   clearForm() {
     this.filterForm().reset({ ...ProfilesService.DEFAULT_FILTER_OPTIONS });
+  }
+
+  /** The phone sheet's Clear: resets what the sheet shows (status, score, sort), not the search. */
+  clearSheetFilters() {
+    this.filterForm().reset({
+      ...ProfilesService.DEFAULT_FILTER_OPTIONS,
+      searchQuery: this.filterForm.searchQuery().value(),
+    });
   }
 }

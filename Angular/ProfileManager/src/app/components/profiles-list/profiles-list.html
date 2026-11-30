@@ -1,6 +1,8 @@
 <div class="layout-wrapper">
   <div class="layout-main-container">
-    <div class="layout-main max-md:pb-24!">
+    <main class="layout-main max-md:pb-24!">
+      <h1 class="sr-only">Profiles</h1>
+      <div class="sr-only" role="status" aria-atomic="true">{{ resultAnnouncement() }}</div>
       <app-toolbar />
       @if (profiles.error()) {
         <div
@@ -14,7 +16,11 @@
       }
       <div class="hidden md:block">
         @defer (on viewport) {
-          <app-profiles-list-desktop-view [pagedData]="rows()" [isLoading]="profiles.isLoading()" />
+          <app-profiles-list-desktop-view
+            [pagedData]="rows()"
+            [isLoading]="profiles.isLoading()"
+            [hasError]="!!profiles.error()"
+          />
         } @placeholder {
           <div
             class="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
@@ -32,7 +38,11 @@
       }
       <div class="block md:hidden">
         @defer (on viewport) {
-          <app-profiles-list-mobile-view [pagedData]="rows()" [isLoading]="profiles.isLoading()" />
+          <app-profiles-list-mobile-view
+            [pagedData]="rows()"
+            [isLoading]="profiles.isLoading()"
+            [hasError]="!!profiles.error()"
+          />
         } @placeholder {
           <div class="mt-5 flex flex-col gap-5" aria-hidden="true">
             @for (card of [0, 1, 2, 3]; track card) {
@@ -45,6 +55,7 @@
       @if (!profiles.isLoading() && !profiles.error()) {
         <hlm-numbered-pagination
           class="glass mt-5 block rounded-2xl p-2"
+          pageSizeLabel="Profiles per page"
           [totalItems]="profileService.totalCount()"
           [pageSizes]="[12, 24, 48]"
           [currentPage]="profileService.pageState().pageIndex + 1"
@@ -58,14 +69,14 @@
           >
         </hlm-numbered-pagination>
       }
-    </div>
+    </main>
   </div>
 </div>
 
 <ng-template #skeletonCard>
   <div class="glass flex flex-col gap-4 rounded-2xl p-4">
     <div class="flex items-center gap-3">
-      <div hlmSkeleton class="size-11 rounded-xl"></div>
+      <div hlmSkeleton class="size-11 rounded-lg"></div>
       <div class="flex flex-1 flex-col gap-2">
         <div hlmSkeleton class="h-4 w-3/4"></div>
         <div hlmSkeleton class="h-3 w-1/2"></div>

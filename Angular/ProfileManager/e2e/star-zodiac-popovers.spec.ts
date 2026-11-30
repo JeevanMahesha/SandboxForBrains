@@ -9,6 +9,14 @@ import { expect, test } from './support/fixtures';
 // the stars grouped by score, highest score first. Neither is wired to the profile drawer's own
 // (unrelated) `hlm-select#zodiac_sign`/`#star` fields, which are covered in the create/view specs.
 
+/** The signs a star falls in, as the app labels them ("Mesham (Aries)"), in zodiac order. */
+function expectedSignLabels(star: string): string[] {
+  return Object.values(ZODIAC_LIST)
+    .filter((sign) => (sign.stars as readonly string[]).includes(star))
+    .sort((a, b) => a.order - b.order)
+    .map((sign) => `${sign.tanglish} (${sign.english})`);
+}
+
 /** Stars grouped by score, highest first, derived from STAR_SCORES the way the popover does. */
 function expectedStarGroups(): { score: number; stars: string[] }[] {
   const groups = new Map<number, string[]>();
@@ -82,6 +90,16 @@ test.describe('star match / zodiac signs popovers', () => {
       await expect(dialog.getByText(star, { exact: true })).toHaveCount(1);
     }
 
+    // Each star's line names the sign(s) it falls in, and only those.
+    for (const star of Object.keys(STAR_SCORES)) {
+      const line = dialog
+        .locator('dl > div')
+        .filter({ has: page.getByText(star, { exact: true }) });
+      await expect(line).toHaveCount(1);
+      const signs = expectedSignLabels(star);
+      await expect(line.locator('dd > span')).toHaveText(signs);
+    }
+
     // Dismiss via an outside click (the popover has no backdrop) instead of Escape, covering the
     // other dismissal path, and confirm the toolbar underneath is still interactive.
     await page.mouse.click(5, 5);
@@ -89,6 +107,22 @@ test.describe('star match / zodiac signs popovers', () => {
     await expect(
       page.locator('app-toolbar').getByRole('button', { name: 'Add Profile' }),
     ).toBeVisible();
+  });
+
+  test('a star in two signs lists both, a star in one sign lists one', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    await loginAsAdmin();
+    await page.locator('app-toolbar').getByRole('button', { name: 'Preferred star' }).click();
+    const dialog = page.getByRole('dialog');
+    const line = (star: string) =>
+      dialog.locator('dl > div').filter({ has: page.getByText(star, { exact: true }) });
+
+    await expect(line('Krittika')).toContainText('Mesham (Aries)');
+    await expect(line('Krittika')).toContainText('Rishabam (Taurus)');
+    await expect(line('Ashwini')).toContainText('Mesham (Aries)');
+    await expect(line('Ashwini')).not.toContainText('Rishabam');
   });
 
   test('on a phone both open as sheets from the More actions menu', async ({
@@ -108,6 +142,12 @@ test.describe('star match / zodiac signs popovers', () => {
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: 'Preferred Star' })).toBeVisible();
     await expect(dialog.getByRole('listitem')).toHaveCount(expectedStarGroups().length);
+    // The sign names fit on the phone sheet: nothing overflows sideways.
+    const line = dialog
+      .locator('dl > div')
+      .filter({ has: page.getByText('Krittika', { exact: true }) });
+    await expect(line).toContainText('Rishabam (Taurus)');
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
 

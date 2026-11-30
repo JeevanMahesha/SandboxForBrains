@@ -1,4 +1,6 @@
-<div class="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-5 pb-28 md:px-8 md:pt-10 lg:pb-10">
+<main
+  class="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-5 pb-28 md:px-8 md:pt-10 lg:pb-10"
+>
   <!-- Header: back to list + page heading -->
   <header class="flex items-center gap-3">
     <a
@@ -37,7 +39,11 @@
       }
     </div>
 
-    <div class="glass flex items-center gap-3 rounded-2xl px-3 py-2.5" aria-label="Live preview">
+    <div
+      class="glass flex items-center gap-3 rounded-2xl px-3 py-2.5"
+      role="region"
+      aria-label="Live preview"
+    >
       <app-profile-avatar [name]="name()" [size]="36" />
       <div class="min-w-0 flex-1">
         <p class="truncate text-sm leading-tight font-semibold">
@@ -77,12 +83,12 @@
                 [class]="`grid size-8 shrink-0 place-items-center rounded-full border text-sm font-bold ${
                   $index === stepIndex()
                     ? 'bg-gradient-brand text-primary-foreground border-transparent'
-                    : stepProgress()[$index].complete
-                      ? 'border-transparent bg-emerald-500/20 text-emerald-700 dark:text-emerald-400'
+                    : stepProgress()[$index]?.complete
+                      ? 'border-transparent bg-success/20 text-success'
                       : 'glass'
                 }`"
               >
-                @if (stepProgress()[$index].complete) {
+                @if (stepProgress()[$index]?.complete) {
                   <ng-icon name="lucideCheck" size="14" />
                 } @else {
                   {{ $index + 1 }}
@@ -92,7 +98,7 @@
                 <span class="block text-sm font-semibold">{{ s.title }}</span>
                 <span class="text-muted-foreground block text-xs">{{ s.hint }}</span>
                 <span class="text-muted-foreground block text-xs">
-                  {{ stepProgress()[$index].done }} of {{ stepProgress()[$index].total }} required
+                  {{ stepProgress()[$index]?.done }} of {{ stepProgress()[$index]?.total }} required
                   fields done
                 </span>
               </span>
@@ -113,7 +119,12 @@
     </nav>
 
     <!-- Step panel -->
-    <form [class]="formClass" [formRoot]="profileDetailForm" (keydown.enter)="onEnter($event)">
+    <form
+      [class]="formClass"
+      [formRoot]="profileDetailForm"
+      (submit)="onSubmitAttempt()"
+      (keydown.enter)="onEnter($event)"
+    >
       <h2
         #stepHeading
         tabindex="-1"
@@ -124,7 +135,7 @@
       <p class="text-muted-foreground -mt-3 text-xs">
         <span class="text-destructive" aria-hidden="true">*</span> required
         <span class="lg:hidden">
-          · {{ stepProgress()[stepIndex()].done }} of {{ stepProgress()[stepIndex()].total }}
+          · {{ stepProgress()[stepIndex()]?.done }} of {{ stepProgress()[stepIndex()]?.total }}
           required fields done
         </span>
       </p>
@@ -138,22 +149,23 @@
       @if (isLastStep()) {
         <div class="flex flex-col gap-4">
           <div hlmField>
-            <label hlmFieldLabel for="comment">Add Comment</label>
+            <label hlmFieldLabel for="comment">Add a note</label>
             <div class="flex gap-2">
               <input
+                #commentInput
                 hlmInput
                 id="comment"
                 class="w-full"
-                placeholder="Add a comment"
-                [ngModelOptions]="{ standalone: true }"
-                [(ngModel)]="newComment"
+                placeholder="Add a note"
+                [value]="newComment()"
+                (input)="newComment.set(commentInput.value)"
                 (keydown.enter)="$event.preventDefault(); addComment()"
               />
               <button
                 type="button"
                 hlmBtn
                 size="icon"
-                aria-label="Add comment"
+                aria-label="Add note"
                 [disabled]="!newComment()"
                 (click)="addComment()"
               >
@@ -165,7 +177,7 @@
           @if (profileDetailForm.comments().value().length) {
             <div class="flex flex-col gap-2">
               @for (comment of profileDetailForm.comments().value(); track $index) {
-                <div class="bg-muted/40 space-y-1 rounded-md border p-3 text-sm">
+                <div class="bg-muted/40 space-y-1 rounded-lg border p-3 text-sm">
                   <div class="flex items-center justify-between gap-2">
                     <p class="text-muted-foreground text-xs">
                       {{ comment.createDateAndTime | date: 'dd/MMM/yy HH:mm' }}
@@ -176,7 +188,7 @@
                       variant="ghost"
                       size="icon-sm"
                       class="text-destructive"
-                      aria-label="Delete comment"
+                      [attr.aria-label]="`Delete note from ${(comment.createDateAndTime | date: 'dd/MMM/yy HH:mm')}: ${comment.value}`"
                       (click)="deleteComment(comment)"
                     >
                       <ng-icon hlm name="lucideTrash2" size="sm" />
@@ -187,7 +199,7 @@
               }
             </div>
           } @else {
-            <p class="text-muted-foreground text-sm">No comments yet.</p>
+            <p class="text-muted-foreground text-sm">No notes yet.</p>
           }
         </div>
       }
@@ -201,10 +213,10 @@
 
     <!-- Desktop: live preview -->
     <aside
-      class="glass sticky top-6 hidden flex-col gap-4 self-start rounded-3xl p-5 lg:flex"
+      class="glass sticky top-6 hidden flex-col gap-4 self-start rounded-2xl p-5 lg:flex"
       aria-label="Live preview"
     >
-      <p class="text-muted-foreground text-xs font-medium tracking-wide uppercase">Live preview</p>
+      <p class="section-label">Live preview</p>
       <div class="flex items-center gap-3">
         <app-profile-avatar [name]="name()" [size]="52" />
         <div class="min-w-0">
@@ -252,7 +264,7 @@
       </dl>
     </aside>
   </div>
-</div>
+</main>
 
 <!-- Back / Continue / Create: inline on desktop, a sticky bottom bar on phones and tablets -->
 <ng-template #actions>
@@ -268,7 +280,7 @@
     <button
       type="button"
       hlmBtn
-      [disabled]="profileDetailForm().submitting() || profileDetailForm().invalid()"
+      [disabled]="profileDetailForm().submitting()"
       (click)="submitButton.click()"
     >
       @if (profileDetailForm().submitting()) {
@@ -286,10 +298,12 @@
     </button>
   }
 </ng-template>
+<!-- The on-screen keyboard height is only known at runtime, so it cannot be a class. -->
+<!-- eslint-disable-next-line @angular-eslint/template/no-inline-styles -->
 <div
-  #actionBar
   data-wizard-bar
   class="glass-strong fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"
+  [style.bottom.px]="keyboardInset()"
 >
   <ng-container [ngTemplateOutlet]="actions" />
 </div>

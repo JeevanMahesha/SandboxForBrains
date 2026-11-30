@@ -26,7 +26,7 @@ import { ProfilesListMobileView } from './profiles-list-mobile-view/profiles-lis
 })
 export default class ProfilesList {
   readonly profileService = inject(ProfilesService);
-  readonly profiles: Resource<ProfileDetail[]>;
+  readonly profiles: Resource<ProfileDetail[]> = this.profileService.profiles;
   readonly isOpened = computed(() => this.profileService.drawerState().isOpen);
 
   /** value() throws while the resource is in the error state, so guard it. */
@@ -37,19 +37,28 @@ export default class ProfilesList {
     return error instanceof Error ? error.message : '';
   });
 
-  constructor() {
-    this.profiles = this.profileService.profiles;
-  }
+  /**
+   * What a screen reader hears after each load ("12 profiles"). Empty while loading or failed, so a
+   * stale count is never read out. Also empty for zero results: the empty state is already a
+   * status region and says so, and announcing it here too would read it twice.
+   */
+  readonly resultAnnouncement = computed(() => {
+    const total = this.profileService.totalCount();
+    if (this.profiles.isLoading() || this.profiles.error() || total === 0) {
+      return '';
+    }
+    return `${total} ${total === 1 ? 'profile' : 'profiles'}`;
+  });
 
   retry(): void {
     this.profileService.refreshProfiles();
   }
 
   onPageChange(page: number): void {
-    this.profileService.pageState.update((s) => ({ ...s, pageIndex: page - 1 }));
+    this.profileService.setPage(page);
   }
 
   onPageSizeChange(size: number): void {
-    this.profileService.pageState.update(() => ({ pageIndex: 0, pageSize: size }));
+    this.profileService.setPageSize(size);
   }
 }

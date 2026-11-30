@@ -26,7 +26,7 @@ test.describe('card grid layout', () => {
         makeProfile(index, {
           name: index === 4 ? LONG_NAME : `Seed Profile ${String(index + 1).padStart(2, '0')}`,
           city: index === 7 ? LONG_CITY : 'Chennai',
-          starMatchScore: UNSCORED.has(index) ? null : 6 + (index % 3),
+          starMatchScore: UNSCORED.has(index) ? null : ((6 + (index % 3)) as 6 | 7 | 8),
         }),
       ),
     );

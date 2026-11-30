@@ -45,9 +45,10 @@ A Husky pre-commit hook runs `lint-staged` (ESLint and Prettier on staged files)
 pnpm run firebase:deploy
 ```
 
-This runs `pnpm lint`, `pnpm format:check`, the full `pnpm e2e` suite and a production
-`pnpm build`, and only then `firebase deploy --only hosting:profilearc,firestore` (hosting,
-Firestore rules and indexes). If any step fails, nothing is deployed.
+This runs `pnpm lint`, `pnpm format:check` and the full `pnpm e2e` suite, and only then
+`firebase deploy --only hosting:profilearc,firestore` (hosting, Firestore rules and indexes).
+`firebase deploy` builds the app itself (hosting deploys from source), so there is no separate
+`pnpm build` step. If any step fails, nothing is deployed.
 
 ## Testing
 
@@ -96,4 +97,5 @@ forces a channel explicitly.
 ## Further reading
 
 - [CLAUDE.md](CLAUDE.md): architecture, data layer, forms, UI system and testing conventions.
+- [docs/for-her-partner-setup.md](docs/for-her-partner-setup.md): setting up the partner ("For Her") account in production: creating it, the `partner` claim, loading and changing her content, checking and resetting.
 - [Angular CLI reference](https://angular.dev/tools/cli).

@@ -75,6 +75,10 @@
       <button type="button" class="fh-btn ghost" (click)="replay.emit()">Replay ↺</button>
     </div>
   </div>
+  <!-- A quiet footer, set apart from the tiles: there when she needs it, never in the way. -->
+  <footer class="foot">
+    <button type="button" class="signout" (click)="signOut.emit()">Sign out</button>
+  </footer>
   <!-- The open-when letter, as a popup on paper (like the mock). Esc or Close shuts it. -->
   <dialog
     #letterDialog

@@ -27,6 +27,8 @@ export class HomeScene {
   readonly reasonPicked = output<number>();
   readonly letterOpened = output<string>();
   readonly replay = output<void>();
+  /** Only Our space offers it: during the journey there is nothing to leave by. */
+  readonly signOut = output<void>();
 
   protected readonly openId = signal<string | null>(null);
   private readonly letterDialog = viewChild<ElementRef<HTMLDialogElement>>('letterDialog');

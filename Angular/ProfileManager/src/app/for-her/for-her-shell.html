@@ -53,6 +53,7 @@
             (reasonPicked)="service.saveProgress({ lastReasonIndex: $event })"
             (letterOpened)="letterOpened($event)"
             (replay)="replay()"
+            (signOut)="signOut()"
           />
         }
       }
@@ -60,10 +61,6 @@
       <p role="status">Loading…</p>
     } @else {
       <p role="status">Something is not ready yet. Please try again later.</p>
-    }
-    <!-- Only on Our space: during the journey there is nothing to leave by. -->
-    @if (scene() === SCENE.home && service.content.value()) {
-      <button type="button" class="fh-btn ghost signout" (click)="signOut()">Sign out</button>
     }
   </main>
 </div>

@@ -32,8 +32,8 @@ export const PASS_QUIPS = [
 ];
 
 /** Whether the visitor asked for less motion; scenes then show the end state straight away. */
-/** Symbols of the memory game, one per pair (stand-ins for photos; the app stores none). */
-export const PAIR_SYMBOLS = ['🌹', '☕', '🌙', '🎬', '🍰', '✈️'];
+/** Love emojis for the memory game, one per pair, chosen to be easy to tell apart. */
+export const PAIR_SYMBOLS = ['💍', '💌', '🌹', '😍', '💑', '💖'];
 
 /** The intro before the envelope: its length and the line shown from each second onwards. */
 export const INTRO_SECONDS = 18;

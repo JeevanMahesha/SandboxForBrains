@@ -61,6 +61,9 @@
     } @else {
       <p role="status">Something is not ready yet. Please try again later.</p>
     }
-    <button type="button" class="fh-btn ghost signout" (click)="signOut()">Sign out</button>
+    <!-- Only on Our space: during the journey there is nothing to leave by. -->
+    @if (scene() === SCENE.home && service.content.value()) {
+      <button type="button" class="fh-btn ghost signout" (click)="signOut()">Sign out</button>
+    }
   </main>
 </div>

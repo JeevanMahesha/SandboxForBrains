@@ -27,6 +27,8 @@ test.describe('For Her: the first-visit journey', () => {
     await loginAsPartner();
     await expect(page.getByRole('heading', { name: /Hi Asha\./ })).toBeVisible();
 
+    // Sign out only shows on Our space, never during the journey.
+    await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Open the envelope' }).click();
 
     // The search ends on her card and plays out by itself: nothing for her to tap.
@@ -69,6 +71,7 @@ test.describe('For Her: the first-visit journey', () => {
     await page.clock.runFor(3000);
 
     await expect(page.getByRole('heading', { name: 'Welcome home, Asha' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
     await expect(page.getByTestId('days-since')).not.toHaveText('0');
     await expect(page.getByTestId('days-wedding')).toBeVisible();
     await expect

@@ -2,7 +2,7 @@ import { Component, computed, DestroyRef, inject, input, output, signal } from '
 import { ForHerContent } from '../for-her.model';
 import { prefersReducedMotion } from '../for-her.constants';
 
-/** Scene 4: the letter writes itself out. Tapping the paper (or the link) shows all of it. */
+/** Scene 4: the letter writes itself out; Continue appears once it is finished. */
 @Component({
   selector: 'app-letter-scene',
   templateUrl: './letter-scene.html',
@@ -23,10 +23,5 @@ export class LetterScene {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearInterval(this.timer));
-  }
-
-  protected showAll(): void {
-    this.shown.set(Number.MAX_SAFE_INTEGER);
-    clearInterval(this.timer);
   }
 }

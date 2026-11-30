@@ -2,7 +2,8 @@
   position: relative;
   width: min(340px, 100%);
   height: 300px;
-  margin: 0 auto 18px;
+  /* room for the cards peeking out below the top one */
+  margin: 0 auto 50px;
 }
 .card {
   position: absolute;
@@ -20,9 +21,27 @@
   touch-action: pan-y;
   cursor: grab;
   user-select: none;
+  /* The leaving card stays solid while it moves and only fades at the very end, so its text
+     never mixes with the card underneath. */
   transition:
     transform 0.7s cubic-bezier(0.5, 0, 0.75, 0),
-    opacity 0.7s ease-in;
+    opacity 0.2s ease-in 0.5s,
+    filter 0.7s;
+}
+.card:not(.behind) {
+  z-index: 3;
+}
+/* The cards waiting behind: lower, smaller and tilted, so the deck reads as a stack. */
+.card.behind {
+  z-index: 2;
+  pointer-events: none;
+  transform: translateY(16px) scale(0.95) rotate(-3deg);
+  filter: brightness(0.97);
+}
+.card.behind.depth-2 {
+  z-index: 1;
+  transform: translateY(32px) scale(0.9) rotate(3deg);
+  filter: brightness(0.94);
 }
 .card.dragging {
   transition: none;

@@ -15,6 +15,8 @@ import { PASS_QUIPS, prefersReducedMotion } from '../for-her.constants';
 const SWIPE_DISTANCE = 90;
 /** How long the ACCEPTED stamp shows before the card leaves, and how long it takes to leave. */
 const STAMP_MS = 800;
+/** Cards visible in the stack: the top one plus two peeking out behind it. */
+const STACK_SIZE = 3;
 const FLY_MS = 700;
 
 /**
@@ -46,10 +48,12 @@ export class PromisesScene {
 
   protected readonly promises = computed(() => this.content().promises ?? []);
   protected readonly current = computed(() => this.promises()[this.index()]);
-  protected readonly currentCard = computed(() => {
-    const promise = this.current();
-    return promise === undefined ? [] : [promise];
-  });
+  /** The top card and up to two behind it, top first. */
+  protected readonly stack = computed(() =>
+    this.promises()
+      .slice(this.index(), this.index() + STACK_SIZE)
+      .map((text, depth) => ({ text, depth, number: this.index() + depth + 1 })),
+  );
   protected readonly finished = computed(() => this.index() >= this.promises().length);
 
   constructor() {

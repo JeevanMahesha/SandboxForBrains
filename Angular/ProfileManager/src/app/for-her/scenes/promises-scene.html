@@ -4,24 +4,28 @@
     <h2>You swiped through profiles.<br />Now swipe through my promises.</h2>
     <p class="fh-lead">Swipe right (or tap ♥) to accept each one.</p>
     <div class="deck">
-      <!-- One element per promise (tracked by its number), so the next card appears fresh
-           instead of sliding back from where the last one flew off. -->
-      @for (promise of currentCard(); track index()) {
+      <!-- A visible stack: the promise to accept on top, the next two peeking out behind it.
+           Tracked by promise number, so when the top card leaves the next one slides up. -->
+      @for (item of stack(); track item.number) {
+        <!-- One element per promise for its whole life, so moving up the stack is a transition. -->
         <article
           #card
           class="card"
-          data-testid="promise-card"
-          [class.dragging]="dragging()"
-          [class.stamped]="stamped()"
-          [class.out]="flying()"
-          [class.nope]="wobbling()"
+          [attr.data-testid]="item.depth === 0 ? 'promise-card' : null"
+          [attr.aria-hidden]="item.depth === 0 ? null : 'true'"
+          [class.behind]="item.depth > 0"
+          [class.depth-2]="item.depth === 2"
+          [class.dragging]="item.depth === 0 && dragging()"
+          [class.stamped]="item.depth === 0 && stamped()"
+          [class.out]="item.depth === 0 && flying()"
+          [class.nope]="item.depth === 0 && wobbling()"
           (pointerdown)="dragStart($event)"
           (pointermove)="dragMove($event)"
           (pointerup)="dragEnd()"
           (pointercancel)="dragCancel()"
         >
-          <span class="num">Promise {{ index() + 1 }} of {{ promises().length }}</span>
-          <p class="txt fh-hand">{{ promise }}</p>
+          <span class="num">Promise {{ item.number }} of {{ promises().length }}</span>
+          <p class="txt fh-hand">{{ item.text }}</p>
           <span class="stamp">ACCEPTED</span>
         </article>
       }

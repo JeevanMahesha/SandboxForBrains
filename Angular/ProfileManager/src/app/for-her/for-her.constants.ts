@@ -9,7 +9,7 @@ export const SCENE = {
   letter: 3,
   pairs: 4,
   promises: 5,
-  hearts: 6,
+  balloons: 6,
   home: 7,
 } as const;
 
@@ -21,9 +21,12 @@ export const FLOW: readonly number[] = [
   SCENE.letter,
   SCENE.pairs,
   SCENE.promises,
-  SCENE.hearts,
+  SCENE.balloons,
   SCENE.home,
 ];
+
+/** The sentence the balloons spell, one word per balloon, when the content sets none. */
+export const BALLOON_LINE = 'You are my favourite person, today and always';
 
 export const PASS_QUIPS = [
   'Nice try. That one is non-negotiable 😄',

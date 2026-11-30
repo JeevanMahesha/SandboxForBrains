@@ -43,8 +43,8 @@
         @case (SCENE.promises) {
           <app-promises-scene [content]="content" (done)="promisesDone()" />
         }
-        @case (SCENE.hearts) {
-          <app-hearts-scene (done)="advance(SCENE.hearts)" />
+        @case (SCENE.balloons) {
+          <app-balloons-scene [content]="content" (done)="advance(SCENE.balloons)" />
         }
         @default {
           <app-home-scene

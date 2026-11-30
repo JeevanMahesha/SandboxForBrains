@@ -4,7 +4,7 @@ import { ThemeService } from '../services/theme.service';
 import { AuthService } from '../services/auth.service';
 import { FLOW, prefersReducedMotion, SCENE } from './for-her.constants';
 import { ForHerService } from './for-her.service';
-import { HeartsScene } from './scenes/hearts-scene';
+import { BalloonsScene } from './scenes/balloons-scene';
 import { HomeScene } from './scenes/home-scene';
 import { LetterScene } from './scenes/letter-scene';
 import { PairsScene } from './scenes/pairs-scene';
@@ -22,7 +22,7 @@ const PETALS = [1, 2];
 @Component({
   selector: 'app-for-her-shell',
   imports: [
-    HeartsScene,
+    BalloonsScene,
     PairsScene,
     StarsScene,
     HomeScene,
@@ -55,7 +55,7 @@ export default class ForHerShell implements OnDestroy {
     [SCENE.letter]: 'Letter',
     [SCENE.pairs]: 'Find our pairs',
     [SCENE.promises]: 'Promises',
-    [SCENE.hearts]: 'Catch my hearts',
+    [SCENE.balloons]: 'Pop the balloons',
     [SCENE.home]: 'Our space',
   };
 

@@ -11,6 +11,8 @@ export interface ForHerContent {
   letter?: string[];
   promises?: string[];
   passQuips?: string[];
+  /** The sentence spelled by the balloons, one word per balloon (at most 10 words). */
+  balloonLine?: string;
   reasons?: string[];
   openWhen?: OpenWhenLetter[];
   /** `YYYY-MM-DD` */

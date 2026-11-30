@@ -1,0 +1,148 @@
+.sky {
+  position: relative;
+  height: 340px;
+  max-width: 480px;
+  margin: 0 auto 14px;
+  overflow: hidden;
+}
+.balloon {
+  position: absolute;
+  width: 62px;
+  height: 140px;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  animation: bob 3.2s ease-in-out infinite alternate;
+}
+.b {
+  position: relative;
+  display: block;
+  width: 62px;
+  height: 72px;
+  border-radius: 50% 50% 48% 48% / 55% 55% 45% 45%;
+  box-shadow:
+    inset -8px -10px 0 oklch(0 0 0 / 12%),
+    inset 8px 8px 0 oklch(1 0 0 / 25%);
+}
+.b::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 72px;
+  width: 1.5px;
+  height: 66px;
+  background: oklch(0.4 0.03 350 / 40%);
+}
+.popped {
+  animation: pop 0.35s ease-out forwards;
+  pointer-events: none;
+}
+@keyframes bob {
+  to {
+    transform: translateY(-22px) rotate(3deg);
+  }
+}
+@keyframes pop {
+  40% {
+    transform: scale(1.3);
+    opacity: 0.8;
+  }
+  to {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+}
+.tone-0 .b {
+  background: oklch(0.68 0.2 5);
+}
+.tone-1 .b {
+  background: oklch(0.7 0.17 330);
+}
+.tone-2 .b {
+  background: oklch(0.75 0.14 20);
+}
+.tone-3 .b {
+  background: oklch(0.62 0.2 350);
+}
+.tone-4 .b {
+  background: oklch(0.8 0.12 60);
+}
+/* Loose rows, never in a line; bob delays differ so they don't move in step. */
+.spot-0 {
+  left: 4%;
+  bottom: 175px;
+  animation-delay: -0.4s;
+}
+.spot-1 {
+  left: 27%;
+  bottom: 190px;
+  animation-delay: -1.6s;
+}
+.spot-2 {
+  left: 50%;
+  bottom: 170px;
+  animation-delay: -0.9s;
+}
+.spot-3 {
+  left: 73%;
+  bottom: 186px;
+  animation-delay: -2.4s;
+}
+.spot-4 {
+  left: 10%;
+  bottom: 14px;
+  animation-delay: -1.2s;
+}
+.spot-5 {
+  left: 33%;
+  bottom: 30px;
+  animation-delay: -2.8s;
+}
+.spot-6 {
+  left: 56%;
+  bottom: 10px;
+  animation-delay: -0.2s;
+}
+.spot-7 {
+  left: 77%;
+  bottom: 26px;
+  animation-delay: -2s;
+}
+.spot-8 {
+  left: 18%;
+  bottom: 96px;
+  animation-delay: -3s;
+}
+.spot-9 {
+  left: 63%;
+  bottom: 100px;
+  animation-delay: -1.4s;
+}
+.sentence {
+  min-height: 44px;
+  margin: 0 auto;
+  max-width: 480px;
+  font-size: 30px;
+  line-height: 1.4;
+  color: var(--fh-rose);
+}
+.slot {
+  display: inline-block;
+  margin: 0 5px;
+  border-bottom: 2px dashed var(--fh-border);
+  color: transparent;
+  transition: color 0.5s;
+}
+.slot.on {
+  color: var(--fh-rose);
+  border-color: transparent;
+}
+.sentence.done {
+  animation: glow 1.2s ease-out;
+}
+@keyframes glow {
+  40% {
+    transform: scale(1.06);
+  }
+}

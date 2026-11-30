@@ -20,7 +20,7 @@ await createAdminUser();
 await createPartnerUser();
 await seedProfiles(Array.from({ length: 12 }, (_, i) => makeProfile(i)));
 await seedForHerContent({
-  displayName: 'Asha',
+  displayName: 'Partner name',
   searchedCount: 128,
   searchLine: '…it was always going to be you.',
   letter: [

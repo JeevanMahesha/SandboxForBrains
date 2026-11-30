@@ -15,6 +15,7 @@ svg {
   height: 100%;
 }
 line {
+  animation: appear 1.2s ease both;
   stroke: oklch(0.85 0.1 80);
   stroke-width: 0.6;
   stroke-linecap: round;
@@ -23,6 +24,7 @@ line {
   stroke: oklch(0.75 0.2 5);
 }
 .star {
+  animation: appear 0.6s ease both;
   cursor: pointer;
   transform-box: fill-box;
   transform-origin: center;
@@ -42,9 +44,6 @@ line {
 .star.done .dot {
   fill: oklch(0.85 0.13 80);
 }
-.star.wrong {
-  animation: wiggle 0.3s;
-}
 .star:focus-visible .dot {
   stroke: white;
   stroke-width: 0.6;
@@ -52,14 +51,6 @@ line {
 @keyframes twinkle {
   50% {
     transform: scale(2.2);
-  }
-}
-@keyframes wiggle {
-  25% {
-    transform: translateX(-1.5px);
-  }
-  75% {
-    transform: translateX(1.5px);
   }
 }
 .won {
@@ -78,4 +69,9 @@ line {
 }
 .complete .won {
   opacity: 1;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
 }

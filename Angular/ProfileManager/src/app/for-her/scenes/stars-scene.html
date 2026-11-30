@@ -2,7 +2,7 @@
   <p class="fh-kicker">A small game</p>
   <h2>Our stars matched. Now draw them.</h2>
   <p class="fh-lead">
-    Tap the stars in order, starting with the one that twinkles. They make something.
+    Tap the star that twinkles. Another one will appear. Keep going and see what they make.
   </p>
   <div class="sky" [class.complete]="complete()">
     <svg viewBox="0 0 100 100">
@@ -14,18 +14,18 @@
           [attr.y2]="line.to.y"
         />
       }
-      @for (star of stars; track $index) {
+      @for (star of visible(); track $index) {
         <g
+          #star
           role="button"
           tabindex="0"
           class="star"
           [class.next]="$index === next()"
           [class.done]="$index < next()"
-          [class.wrong]="wrong() === $index"
-          [attr.aria-label]="`Star ${$index + 1} of ${$count}`"
+          [attr.aria-label]="`Star ${$index + 1} of ${stars.length}`"
           (click)="tap($index)"
-          (keydown.enter)="tap($index)"
-          (keydown.space)="tap($index); $event.preventDefault()"
+          (keydown.enter)="tap($index, true)"
+          (keydown.space)="tap($index, true); $event.preventDefault()"
         >
           <circle class="hit" r="7" [attr.cx]="star.x" [attr.cy]="star.y" />
           <circle class="dot" r="1.6" [attr.cx]="star.x" [attr.cy]="star.y" />

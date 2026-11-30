@@ -1,4 +1,15 @@
-import { Component, computed, DestroyRef, inject, output, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  output,
+  signal,
+  viewChildren,
+} from '@angular/core';
 import { prefersReducedMotion } from '../for-her.constants';
 import { SkipAnyway } from './skip-anyway';
 
@@ -13,8 +24,9 @@ const STARS = Array.from({ length: STAR_COUNT }, (_, i) => {
 });
 
 /**
- * Scene 3: tap the stars in order and they join into a heart, which opens the letter. Nobody can
- * lose: a wrong tap only wiggles the star.
+ * Scene 3: one star at a time. Only the star to tap is shown; tapping it makes the next one appear
+ * somewhere else in the sky, so she has no idea what they draw until the last one, when the lines
+ * join them into a heart and the letter opens. Nobody can lose: there is only ever one star to tap.
  */
 @Component({
   selector: 'app-stars-scene',
@@ -23,46 +35,46 @@ const STARS = Array.from({ length: STAR_COUNT }, (_, i) => {
   styleUrl: './stars-scene.css',
 })
 export class StarsScene {
+  private readonly injector = inject(Injector);
   readonly done = output<void>();
 
   protected readonly stars = STARS;
   /** How many stars are joined so far; the next one to tap has this index. */
   protected readonly next = signal(0);
-  protected readonly wrong = signal<number | null>(null);
   protected readonly complete = computed(() => this.next() === STAR_COUNT);
-  protected readonly lines = computed(() => {
-    const joined = this.next();
-    const segments = Array.from({ length: Math.max(0, joined - 1) }, (_, i) => ({
-      from: STARS[i]!,
-      to: STARS[i + 1]!,
-    }));
-    // The last star closes the heart.
-    return joined === STAR_COUNT
-      ? [...segments, { from: STARS[STAR_COUNT - 1]!, to: STARS[0]! }]
-      : segments;
-  });
+  /** Tapped stars plus the one to tap now; the rest are not drawn at all. */
+  protected readonly visible = computed(() =>
+    STARS.slice(0, Math.min(this.next() + 1, STAR_COUNT)),
+  );
+  /** The heart's outline, drawn only once every star is tapped (no clue before that). */
+  protected readonly lines = computed(() =>
+    this.complete()
+      ? STARS.map((from, i) => ({ from, to: STARS[(i + 1) % STAR_COUNT] ?? from }))
+      : [],
+  );
   protected readonly announcement = computed(() =>
     this.complete()
       ? 'The stars made a heart. Unlocked.'
-      : `${this.next()} of ${STAR_COUNT} joined.`,
+      : `Star ${this.next() + 1} of ${STAR_COUNT} is twinkling.`,
   );
 
+  private readonly starElements = viewChildren<ElementRef<SVGGElement>>('star');
   private readonly timers: ReturnType<typeof setTimeout>[] = [];
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.timers.forEach(clearTimeout));
   }
 
-  protected tap(index: number): void {
-    if (this.complete()) return;
-    if (index !== this.next()) {
-      this.wrong.set(index);
-      this.timers.push(setTimeout(() => this.wrong.set(null), 300));
-      return;
-    }
+  /** `fromKeyboard`: move focus to the star that just appeared, so Enter can keep going. */
+  protected tap(index: number, fromKeyboard = false): void {
+    if (this.complete() || index !== this.next()) return;
     this.next.update((n) => n + 1);
     if (this.complete()) {
-      this.timers.push(setTimeout(() => this.done.emit(), prefersReducedMotion() ? 600 : 2200));
+      this.timers.push(setTimeout(() => this.done.emit(), prefersReducedMotion() ? 600 : 2400));
+    } else if (fromKeyboard) {
+      afterNextRender(() => this.starElements()[this.next()]?.nativeElement.focus(), {
+        injector: this.injector,
+      });
     }
   }
 }

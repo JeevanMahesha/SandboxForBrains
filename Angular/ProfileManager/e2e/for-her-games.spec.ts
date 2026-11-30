@@ -37,40 +37,52 @@ test.describe('For Her: the games', () => {
   }
 
   test.describe('stars', () => {
-    test('a wrong tap never advances or fails; tapping in order unlocks the letter', async ({
+    const star = (page: import('@playwright/test').Page, n: number) =>
+      page.getByRole('button', { name: `Star ${n} of 10`, exact: true });
+    const stars = (page: import('@playwright/test').Page) =>
+      page.getByRole('button', { name: /^Star \d+ of 10$/ });
+
+    test('one star at a time, no outline until the last one, then the letter opens', async ({
       page,
       loginAsAdmin,
     }) => {
       await openGame(page, loginAsAdmin, 'Our stars');
       await expect(page.getByText('Our stars matched. Now draw them.')).toBeVisible();
 
-      await page.getByRole('button', { name: 'Star 5 of 10', exact: true }).click();
-      await expect(page.getByText('0 of 10 joined.')).toBeAttached();
-      await expect(page.locator('svg line')).toHaveCount(0);
+      // Only the first star exists: no clue where the next ones are.
+      await expect(stars(page)).toHaveCount(1);
+      await expect(star(page, 1)).toBeVisible();
+
+      await star(page, 1).click();
+      await expect(stars(page)).toHaveCount(2);
+      await expect(star(page, 2)).toBeVisible();
+      await expect(star(page, 3)).toHaveCount(0);
+
+      for (let n = 2; n <= 9; n++) {
+        await star(page, n).click();
+        await expect(stars(page)).toHaveCount(n + 1);
+        // No lines while she is still tapping, so the shape stays a secret.
+        await expect(page.locator('svg line')).toHaveCount(0);
+      }
       await expect(page.getByTestId('letter-full')).toHaveCount(0);
 
-      await page.getByRole('button', { name: 'Star 1 of 10', exact: true }).click();
-      await expect(page.getByText('1 of 10 joined.')).toBeAttached();
-
-      // Finish the rest in order; she can still do it after the stumble.
-      for (let i = 2; i <= 10; i++) {
-        await page.getByRole('button', { name: `Star ${i} of 10`, exact: true }).click();
-      }
+      await star(page, 10).click();
+      await expect(page.locator('svg line')).toHaveCount(10);
       await expect(page.getByText('unlocked ♥')).toBeVisible();
       await expect(page.getByTestId('letter-full')).toBeVisible();
     });
 
-    test('stars are named buttons and the keyboard can tap the first one', async ({
+    test('a keyboard user can play with Enter: focus moves to each new star', async ({
       page,
       loginAsAdmin,
     }) => {
       await openGame(page, loginAsAdmin, 'Our stars');
-      await expect(page.getByRole('button', { name: /^Star \d+ of 10$/ })).toHaveCount(10);
-
-      const first = page.getByRole('button', { name: 'Star 1 of 10', exact: true });
-      await first.focus();
+      await star(page, 1).focus();
       await page.keyboard.press('Enter');
-      await expect(page.getByText('1 of 10 joined.')).toBeAttached();
+      await expect(star(page, 2)).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(star(page, 3)).toBeFocused();
+      await expect(page.getByText('Star 3 of 10 is twinkling.')).toBeAttached();
     });
   });
 

@@ -19,7 +19,8 @@
     "e2e:headed": "ng e2e --headed",
     "e2e:rules": "ng e2e --test-project rules",
     "emulators": "firebase emulators:start --only auth,firestore --project demo-profilemanager",
-    "start:e2e": "ng serve --configuration e2e"
+    "start:e2e": "ng serve --configuration e2e",
+    "dev:for-her": "node scripts/dev-seed-for-her.ts"
   },
   "lint-staged": {
     "*.{ts,html}": [

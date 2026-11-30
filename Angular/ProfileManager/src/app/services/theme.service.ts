@@ -16,9 +16,19 @@ export class ThemeService {
   /** The user's explicit choice; defaults to following the device theme. */
   readonly preference = signal<ThemePreference>(this.readStoredPreference());
 
+  /**
+   * Set by pages that are light only (the "For Her" area). It overrides the preference for as long
+   * as it is on, without touching the stored preference.
+   */
+  readonly forcedLight = signal(false);
+
   /** The effective theme actually applied to the document. */
   readonly isDark = computed(() =>
-    this.preference() === 'system' ? this.systemPrefersDark() : this.preference() === 'dark',
+    this.forcedLight()
+      ? false
+      : this.preference() === 'system'
+        ? this.systemPrefersDark()
+        : this.preference() === 'dark',
   );
 
   constructor() {

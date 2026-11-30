@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, loginGuard } from './guard/authentication.guard';
+import { authGuard, loginGuard, partnerGuard } from './guard/authentication.guard';
 import { discardChangesGuard } from './guard/discard-changes.guard';
 import { legacyCreateRedirectGuard } from './guard/legacy-create.guard';
 
@@ -16,6 +16,12 @@ export const routes: Routes = [
     loadComponent: () => import('./components/profile-wizard/profile-wizard'),
     canActivate: [authGuard],
     canDeactivate: [discardChangesGuard],
+  },
+  {
+    path: 'for-you',
+    title: 'For you',
+    loadChildren: () => import('./for-her/for-her.routes'),
+    canActivate: [partnerGuard],
   },
   {
     path: '',

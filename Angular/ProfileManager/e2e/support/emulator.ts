@@ -25,6 +25,8 @@ export const FIRESTORE_EMULATOR_URL = 'http://127.0.0.1:8080';
 
 export const ADMIN_USER = { email: 'admin@example.com', password: 'password123' } as const;
 
+export const PARTNER_USER = { email: 'partner@example.com', password: 'password123' } as const;
+
 const OWNER_HEADERS = {
   Authorization: 'Bearer owner',
   'Content-Type': 'application/json',
@@ -66,6 +68,33 @@ export async function createAdminUser(): Promise<void> {
   });
 }
 
+/** Creates the partner account ("For Her") with the `partner: true` custom claim. */
+export async function createPartnerUser(): Promise<void> {
+  const created = await request(`${AUTH_API}/accounts`, {
+    method: 'POST',
+    body: JSON.stringify({ ...PARTNER_USER, emailVerified: true }),
+  });
+  const { localId } = (await created.json()) as { localId: string };
+  await request(`${AUTH_API}/accounts:update`, {
+    method: 'POST',
+    body: JSON.stringify({ localId, customAttributes: JSON.stringify({ partner: true }) }),
+  });
+}
+
+/** Writes `forHer/content` straight into the emulator (bypasses the rules via the owner token). */
+export async function seedForHerContent(fields: Record<string, string | number>): Promise<void> {
+  const converted = Object.fromEntries(
+    Object.entries(fields).map(([k, v]) => [
+      k,
+      typeof v === 'number' ? { integerValue: String(v) } : { stringValue: v },
+    ]),
+  );
+  await request(`${FIRESTORE_DOCS}/forHer/content`, {
+    method: 'PATCH',
+    body: JSON.stringify({ fields: converted }),
+  });
+}
+
 /** Key the Firebase Auth SDK stores the signed-in user under (session persistence). */
 export const AUTH_SESSION_KEY = 'firebase:authUser:demo-api-key:[DEFAULT]';
 
@@ -74,10 +103,12 @@ export const AUTH_SESSION_KEY = 'firebase:authUser:demo-api-key:[DEFAULT]';
  * SDK would keep in `sessionStorage` after a real login, so a test can start already signed in
  * without driving the login form. Emulator-only: the API key and tokens are the emulator's.
  */
-export async function adminSessionEntry(): Promise<string> {
+export async function adminSessionEntry(
+  user: { email: string; password: string } = ADMIN_USER,
+): Promise<string> {
   const response = await request(
     `${AUTH_EMULATOR_URL}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-api-key`,
-    { method: 'POST', body: JSON.stringify({ ...ADMIN_USER, returnSecureToken: true }) },
+    { method: 'POST', body: JSON.stringify({ ...user, returnSecureToken: true }) },
   );
   const { localId, idToken, refreshToken, expiresIn } = (await response.json()) as {
     localId: string;
@@ -88,15 +119,15 @@ export async function adminSessionEntry(): Promise<string> {
   const now = Date.now();
   return JSON.stringify({
     uid: localId,
-    email: ADMIN_USER.email,
+    email: user.email,
     emailVerified: true,
     isAnonymous: false,
     providerData: [
       {
         providerId: 'password',
-        uid: ADMIN_USER.email,
+        uid: user.email,
         displayName: null,
-        email: ADMIN_USER.email,
+        email: user.email,
         phoneNumber: null,
         photoURL: null,
       },

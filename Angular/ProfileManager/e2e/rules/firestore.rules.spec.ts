@@ -43,6 +43,7 @@ const asFirestore = (ctx: { firestore(): unknown }) => ctx.firestore() as Firest
 const anonymousDb = () => asFirestore(env.unauthenticatedContext());
 const userDb = () => asFirestore(env.authenticatedContext('regular-user'));
 const adminDb = () => asFirestore(env.authenticatedContext('admin-user', { admin: true }));
+const partnerDb = () => asFirestore(env.authenticatedContext('partner-user', { partner: true }));
 const claimDb = (claims: Record<string, unknown>) =>
   asFirestore(env.authenticatedContext('claim-user', claims));
 
@@ -326,5 +327,36 @@ test.describe('everything else', () => {
     await assertFails(getDoc(doc(anonymousDb(), 'settings/global')));
     await assertFails(getDoc(doc(userDb(), 'settings/global')));
     await assertFails(setDoc(doc(userDb(), 'settings/global'), { any: true }));
+  });
+});
+
+test.describe('For Her (partner account)', () => {
+  test('the partner can never touch profiles', async () => {
+    await assertFails(getDocs(collection(partnerDb(), 'profiles')));
+    await assertFails(getDoc(doc(partnerDb(), 'profiles/existing')));
+    await assertFails(
+      setDoc(doc(partnerDb(), 'profiles/new'), { ...VALID_PROFILE, updatedAt: serverTimestamp() }),
+    );
+    await assertFails(deleteDoc(doc(partnerDb(), 'profiles/existing')));
+  });
+
+  test('content: admin writes, the partner only reads, others see nothing', async () => {
+    await assertSucceeds(setDoc(doc(adminDb(), 'forHer/content'), { displayName: 'A' }));
+    await assertSucceeds(getDoc(doc(partnerDb(), 'forHer/content')));
+    await assertFails(setDoc(doc(partnerDb(), 'forHer/content'), { displayName: 'B' }));
+    await assertFails(getDoc(doc(userDb(), 'forHer/content')));
+    await assertFails(getDoc(doc(anonymousDb(), 'forHer/content')));
+  });
+
+  test('progress: the partner writes only the whitelisted fields', async () => {
+    const progress = doc(partnerDb(), 'forHer/progress');
+    await assertSucceeds(setDoc(progress, { lastScene: 3, openedLetters: ['a'] }));
+    await assertSucceeds(getDoc(doc(adminDb(), 'forHer/progress')));
+    await assertFails(setDoc(progress, { lastScene: 3, extra: 'nope' }));
+    await assertFails(setDoc(progress, { lastScene: 'three' }));
+    await assertFails(setDoc(progress, { lastScene: 99 }));
+    await assertFails(deleteDoc(progress));
+    await assertFails(setDoc(doc(adminDb(), 'forHer/progress'), { lastScene: 1 }));
+    await assertFails(setDoc(doc(userDb(), 'forHer/progress'), { lastScene: 1 }));
   });
 });

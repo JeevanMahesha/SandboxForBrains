@@ -5,6 +5,11 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.admin == true;
     }
 
+    // The partner account ("For Her" welcome experience). Never allowed near /profiles.
+    function isPartner() {
+      return request.auth != null && request.auth.token.partner == true;
+    }
+
     // Statuses the app knows (PROFILE_STATUS keys in src/app/constant/common.const.ts).
     function isKnownStatus(value) {
       return value in [
@@ -88,6 +93,34 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
     }
+    // "For Her": the admin writes the content; the partner can only read it.
+    match /forHer/content {
+      allow read: if isAdmin() || isPartner();
+      allow write: if isAdmin();
+    }
+
+    // The partner's own progress through the journey. She writes only these fields; the admin
+    // may read it. Nobody deletes it from the client.
+    function progressFields() {
+      return ['lastScene', 'journeyCompletedAt', 'promisesAcceptedAt', 'openedLetters',
+        'lastReasonIndex'];
+    }
+
+    match /forHer/progress {
+      allow read: if isAdmin() || isPartner();
+      allow create, update: if isPartner()
+        && request.resource.data.keys().hasOnly(progressFields())
+        && (!('lastScene' in request.resource.data)
+          || (request.resource.data.lastScene is int
+            && request.resource.data.lastScene >= 0 && request.resource.data.lastScene <= 20))
+        && (!('openedLetters' in request.resource.data)
+          || (request.resource.data.openedLetters is list
+            && request.resource.data.openedLetters.size() <= 50))
+        && (!('lastReasonIndex' in request.resource.data)
+          || request.resource.data.lastReasonIndex is int);
+      allow delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

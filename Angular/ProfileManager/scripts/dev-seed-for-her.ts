@@ -24,9 +24,13 @@ await seedForHerContent({
   searchedCount: 128,
   searchLine: '…it was always going to be you.',
   letter: [
-    'DEMO TEXT: the real letter is written from your own memories.',
-    'This is only here so you can see how the letter writes itself out, paragraph by paragraph.',
-    'Yours, always.',
+    "Hey you,",
+    "I've rewritten this letter so many times, because no words feel big enough for what you mean to me. So I'll just say it simply.",
+    "I love you. I love the way you care about the little things. I love how you listen, really listen. I love that when I'm with you, I don't feel like I'm waiting for anything else.",
+    "There will be hard days. I can't promise they won't come. But I can promise that on every one of them, I'll choose you again. And on the good days, I'll choose you twice.",
+    "You are my peace, my best friend, and the answer to every prayer I didn't know how to say out loud.",
+    "Thank you for saying yes. I'll spend the rest of my life making you glad you did.",
+    "Yours, today and every day,\n[Your name]",
   ],
   promises: [
     'I will always save you the last bite.',

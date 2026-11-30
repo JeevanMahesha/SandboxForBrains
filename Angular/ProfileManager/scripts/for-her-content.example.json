@@ -1,17 +1,41 @@
 {
-  "displayName": "Her name",
+  "displayName": "Partner name",
   "greeting": "This place was built for you.",
   "searchLine": "…it was always going to be you.",
   "letter": [
-    "PLACEHOLDER: the letter is written together with Jeenu from real memories.",
-    "Each string is one paragraph."
+    "Hey you,",
+    "I've rewritten this letter so many times, because no words feel big enough for what you mean to me. So I'll just say it simply.",
+    "I love you. I love the way you care about the little things. I love how you listen, really listen. I love that when I'm with you, I don't feel like I'm waiting for anything else.",
+    "There will be hard days. I can't promise they won't come. But I can promise that on every one of them, I'll choose you again. And on the good days, I'll choose you twice.",
+    "You are my peace, my best friend, and the answer to every prayer I didn't know how to say out loud.",
+    "Thank you for saying yes. I'll spend the rest of my life making you glad you did.",
+    "Yours, today and every day,\n[Your name]"
   ],
-  "promises": ["I will always save you the last bite.", "PLACEHOLDER promise 2", "PLACEHOLDER promise 3"],
-  "passQuips": ["Nice try. That one is non-negotiable 😄", "Swipe right, my love.", "The left button is just decoration."],
-  "reasons": ["PLACEHOLDER reason 1", "PLACEHOLDER reason 2"],
+  "promises": [
+    "I will always save you the last bite.",
+    "PLACEHOLDER promise 2",
+    "PLACEHOLDER promise 3"
+  ],
+  "passQuips": [
+    "Nice try. That one is non-negotiable 😄",
+    "Swipe right, my love.",
+    "The left button is just decoration."
+  ],
+  "reasons": [
+    "PLACEHOLDER reason 1",
+    "PLACEHOLDER reason 2"
+  ],
   "openWhen": [
-    { "id": "miss", "title": "💌 you miss me", "body": "PLACEHOLDER" },
-    { "id": "bad-day", "title": "🌧️ it's a bad day", "body": "PLACEHOLDER" }
+    {
+      "id": "miss",
+      "title": "💌 you miss me",
+      "body": "PLACEHOLDER"
+    },
+    {
+      "id": "bad-day",
+      "title": "🌧️ it's a bad day",
+      "body": "PLACEHOLDER"
+    }
   ],
   "yesDate": "2026-01-01",
   "weddingDate": "2027-01-01"

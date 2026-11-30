@@ -40,8 +40,8 @@
           @for (letter of letters(); track letter.id) {
             <button
               type="button"
-              [class.read]="isRead(letter.id)"
               aria-haspopup="dialog"
+              [class.read]="isRead(letter.id)"
               (click)="open(letter)"
             >
               {{ letter.title }}
@@ -82,6 +82,7 @@
   <!-- The open-when letter, as a popup on paper (like the mock). Esc or Close shuts it. -->
   <dialog
     #letterDialog
+    tabindex="-1"
     class="letter-dialog"
     aria-labelledby="open-when-title"
     (close)="openId.set(null)"

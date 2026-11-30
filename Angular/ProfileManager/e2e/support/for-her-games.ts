@@ -27,3 +27,11 @@ export async function matchAllPairs(page: Page): Promise<void> {
     await cards.nth(b!).click();
   }
 }
+
+/** Pops every balloon (each carries one word of the sentence). */
+export async function popAllBalloons(page: Page): Promise<void> {
+  const balloons = page.getByRole('button', { name: /^Balloon \d+ of \d+$/ });
+  await expect(balloons.first()).toBeVisible();
+  const count = await balloons.count();
+  for (let i = 0; i < count; i++) await balloons.nth(i).click({ force: true });
+}

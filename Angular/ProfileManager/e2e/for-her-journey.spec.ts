@@ -1,6 +1,6 @@
 import { readForHerProgress, seedForHerContent } from './support/emulator';
 import { expect, test } from './support/fixtures';
-import { matchAllPairs, tapAllStars } from './support/for-her-games';
+import { matchAllPairs, popAllBalloons, tapAllStars } from './support/for-her-games';
 
 const CONTENT = {
   displayName: 'Asha',
@@ -57,18 +57,11 @@ test.describe('For Her: the first-visit journey', () => {
     await expect(page.getByRole('heading', { name: "It's a match." })).toBeVisible();
     await page.getByRole('button', { name: 'One last game →' }).click();
 
-    // Hearts: a fake clock makes the 20 seconds instant.
-    await page.clock.install();
-    await page.getByRole('button', { name: 'Tap to start ♥' }).click();
-    await page.clock.runFor(1000);
-    await page
-      .getByRole('button', { name: /^Catch the (big )?heart/ })
-      .first()
-      .click();
-    await expect(page.getByTestId('hearts-score')).not.toHaveText('0');
-    await page.clock.runFor(20000);
-    await expect(page.getByTestId('hearts-end')).toContainText('The rest were already yours');
-    await page.clock.runFor(3000);
+    // Balloons: pop every one; the sentence completes and Our space opens by itself.
+    await popAllBalloons(page);
+    await expect(
+      page.getByText('You are my favourite person, today and always').first(),
+    ).toBeAttached();
 
     await expect(page.getByRole('heading', { name: 'Welcome home, Asha' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
@@ -86,13 +79,17 @@ test.describe('For Her: the first-visit journey', () => {
     let previous = '';
     for (let i = 0; i < 6; i++) {
       await page.getByRole('button', { name: 'Pull a reason from the jar' }).click();
-      const text = (await page.getByTestId('reason').textContent())?.trim() ?? '';
-      expect(text).not.toBe(previous);
-      previous = text;
+      // Wait for the new reason to render (reading at once can still see the old one); a repeat
+      // would never change the text, so this still fails if the jar ever gives the same one.
+      await expect(page.getByTestId('reason')).not.toHaveText(previous);
+      previous = (await page.getByTestId('reason').textContent())?.trim() ?? '';
     }
 
     await page.getByRole('button', { name: 'You miss me' }).click();
     await expect(page.getByTestId('open-when-body')).toHaveText('Close your eyes.');
+    // The letter is a popup: close it before using the page behind it.
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
     await expect
       .poll(async () => JSON.stringify((await readForHerProgress())?.['openedLetters']))
       .toContain('miss');

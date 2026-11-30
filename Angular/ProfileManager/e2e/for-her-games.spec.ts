@@ -1,6 +1,6 @@
 import { seedForHerContent } from './support/emulator';
 import { expect, test } from './support/fixtures';
-import { matchAllPairs, pairGroups } from './support/for-her-games';
+import { matchAllPairs, pairGroups, popAllBalloons } from './support/for-her-games';
 
 const CONTENT = {
   displayName: 'Asha',
@@ -13,7 +13,7 @@ const CONTENT = {
   weddingDate: '2099-01-01',
 };
 
-type Game = 'Our stars' | 'Find our pairs' | 'Catch my hearts';
+type Game = 'Our stars' | 'Find our pairs' | 'Pop the balloons';
 
 test.describe('For Her: the games', () => {
   test.beforeEach(async ({ page }) => {
@@ -120,53 +120,37 @@ test.describe('For Her: the games', () => {
     });
   });
 
-  test.describe('hearts', () => {
-    test('the timer does not run before she taps start', async ({ page, loginAsAdmin }) => {
-      await openGame(page, loginAsAdmin, 'Catch my hearts');
-      await page.clock.install();
-      await page.clock.runFor(5000);
-      await expect(page.getByText('20s', { exact: true })).toBeVisible();
-      await expect(page.getByRole('button', { name: /^Catch the (big )?heart/ })).toHaveCount(0);
-      await expect(page.getByTestId('hearts-score')).toHaveText('0');
-    });
+  test.describe('balloons', () => {
+    const balloons = (page: import('@playwright/test').Page) =>
+      page.getByRole('button', { name: /^Balloon \d+ of \d+$/ });
 
-    test('a caught heart scores and the end line opens Our space', async ({
+    test('one balloon per word; each pop reveals its word, then Our space opens', async ({
       page,
       loginAsAdmin,
     }) => {
-      await openGame(page, loginAsAdmin, 'Catch my hearts');
-      await page.clock.install();
-      await page.getByRole('button', { name: 'Tap to start ♥' }).click();
-      await page.clock.runFor(1000);
+      await openGame(page, loginAsAdmin, 'Pop the balloons');
+      // "You are my favourite person, today and always" is eight words.
+      await expect(balloons(page)).toHaveCount(8);
 
-      const heart = page.getByRole('button', { name: /^Catch the (big )?heart/ }).first();
-      const label = (await heart.getAttribute('aria-label')) ?? '';
-      const worth = label.includes('worth 3') ? 3 : 1;
-      await heart.click();
-      await expect(page.getByTestId('hearts-score')).toHaveText(String(worth));
+      await balloons(page).first().click();
+      await expect(balloons(page).first()).toBeDisabled();
+      await expect(page.getByRole('status').filter({ hasText: /^\S+$/ })).toBeAttached();
 
-      await page.clock.runFor(20000);
-      await expect(page.getByTestId('hearts-end')).toContainText('1 hearts!');
-      await expect(page.getByTestId('hearts-end')).toContainText('The rest were already yours');
-      await page.clock.runFor(3000);
+      await popAllBalloons(page);
+      await expect(
+        page
+          .getByRole('status')
+          .filter({ hasText: 'You are my favourite person, today and always' }),
+      ).toBeAttached();
       await expect(page.getByRole('heading', { name: 'Welcome home, Asha' })).toBeVisible();
     });
 
-    test('with reduced motion the hearts appear in place', async ({ page, loginAsAdmin }) => {
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-      await openGame(page, loginAsAdmin, 'Catch my hearts');
-      await page.getByRole('button', { name: 'Tap to start ♥' }).click();
-      const heart = page.getByRole('button', { name: /^Catch the (big )?heart/ }).first();
-      await expect(heart).toBeVisible();
-      await expect(heart).not.toHaveClass(/\bfall\b/);
-    });
-
-    test('with normal motion the hearts fall', async ({ page, loginAsAdmin }) => {
-      await page.emulateMedia({ reducedMotion: 'no-preference' });
-      await openGame(page, loginAsAdmin, 'Catch my hearts');
-      await page.getByRole('button', { name: 'Tap to start ♥' }).click();
-      const heart = page.getByRole('button', { name: /^Catch the (big )?heart/ }).first();
-      await expect(heart).toHaveClass(/\bfall\b/);
+    test('the sentence comes from the content when it sets one', async ({ page, loginAsAdmin }) => {
+      await seedForHerContent({ ...CONTENT, balloonLine: 'Always you' });
+      await openGame(page, loginAsAdmin, 'Pop the balloons');
+      await expect(balloons(page)).toHaveCount(2);
+      await popAllBalloons(page);
+      await expect(page.getByRole('status').filter({ hasText: 'Always you' })).toBeAttached();
     });
   });
 
@@ -195,9 +179,9 @@ test.describe('For Her: the games', () => {
       await expect(page.getByTestId('promise-card')).toContainText('Promise 1 of 2');
     });
 
-    test('hearts: "Open it anyway" opens Our space', async ({ page, loginAsAdmin }) => {
+    test('balloons: "Open it anyway" opens Our space', async ({ page, loginAsAdmin }) => {
       await page.clock.install();
-      await openGame(page, loginAsAdmin, 'Catch my hearts');
+      await openGame(page, loginAsAdmin, 'Pop the balloons');
       await page.clock.runFor(61000);
       await page.getByRole('button', { name: 'Open it anyway ♥' }).click();
       await expect(page.getByRole('heading', { name: 'Welcome home, Asha' })).toBeVisible();

@@ -41,16 +41,13 @@
             <button
               type="button"
               [class.read]="isRead(letter.id)"
-              [attr.aria-expanded]="openId() === letter.id"
+              aria-haspopup="dialog"
               (click)="open(letter)"
             >
               {{ letter.title }}
             </button>
           }
         </div>
-        @if (openLetter(); as letter) {
-          <div class="paper fh-hand" data-testid="open-when-body">{{ letter.body }}</div>
-        }
       </div>
     }
     @if (promises().length) {
@@ -78,4 +75,19 @@
       <button type="button" class="fh-btn ghost" (click)="replay.emit()">Replay ↺</button>
     </div>
   </div>
+  <!-- The open-when letter, as a popup on paper (like the mock). Esc or Close shuts it. -->
+  <dialog
+    #letterDialog
+    class="letter-dialog"
+    aria-labelledby="open-when-title"
+    (close)="openId.set(null)"
+    (click)="closeOnBackdrop($event)"
+    (keydown.escape)="close()"
+  >
+    @if (openLetter(); as letter) {
+      <p id="open-when-title" class="fh-kicker">Open when {{ letter.title }}</p>
+      <p class="paper-text fh-hand" data-testid="open-when-body">{{ letter.body }}</p>
+    }
+    <button type="button" class="fh-btn ghost" (click)="close()">Close</button>
+  </dialog>
 </section>

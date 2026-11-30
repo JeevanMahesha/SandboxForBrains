@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, ElementRef, input, output, signal, viewChild } from '@angular/core';
 import { ForHerContent, ForHerProgress, OpenWhenLetter } from '../for-her.model';
 
 const DAY_MS = 86_400_000;
@@ -29,6 +29,7 @@ export class HomeScene {
   readonly replay = output<void>();
 
   protected readonly openId = signal<string | null>(null);
+  private readonly letterDialog = viewChild<ElementRef<HTMLDialogElement>>('letterDialog');
   private readonly pickedReason = signal<number | null>(null);
   private readonly today = new Date();
 
@@ -74,8 +75,19 @@ export class HomeScene {
     this.reasonPicked.emit(next);
   }
 
+  /** Opens the letter as a popup (a modal dialog: focus stays inside, Esc closes it). */
   protected open(letter: OpenWhenLetter): void {
-    this.openId.set(this.openId() === letter.id ? null : letter.id);
-    if (this.openId() === letter.id) this.letterOpened.emit(letter.id);
+    this.openId.set(letter.id);
+    this.letterOpened.emit(letter.id);
+    this.letterDialog()?.nativeElement.showModal();
+  }
+
+  protected close(): void {
+    this.letterDialog()?.nativeElement.close();
+  }
+
+  /** A click on the dimmed area around the paper (the dialog itself, not its content) closes it. */
+  protected closeOnBackdrop(event: MouseEvent): void {
+    if (event.target === this.letterDialog()?.nativeElement) this.close();
   }
 }

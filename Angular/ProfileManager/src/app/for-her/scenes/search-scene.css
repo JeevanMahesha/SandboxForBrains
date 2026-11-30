@@ -97,29 +97,29 @@
   background: var(--fh-grad);
   color: white;
 }
-.ring {
+.score-ring {
   width: 108px;
   height: 108px;
   margin: 14px auto 4px;
   position: relative;
 }
-.ring svg {
+.score-ring svg {
   transform: rotate(-90deg);
 }
-.ring circle {
+.score-ring circle {
   fill: none;
   stroke-width: 9;
 }
-.ring .track {
+.score-ring .track {
   stroke: var(--fh-border);
 }
-.ring .fill {
+.score-ring .fill {
   stroke: var(--fh-rose);
   stroke-linecap: round;
   stroke-dasharray: 283;
   transition: stroke-dashoffset 2s ease;
 }
-.ring .val {
+.score-ring .val {
   position: absolute;
   inset: 0;
   display: grid;

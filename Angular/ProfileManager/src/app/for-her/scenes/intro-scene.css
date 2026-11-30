@@ -68,7 +68,7 @@
   display: block;
   margin: 0 auto 6px;
 }
-.glass {
+.heart-glass {
   fill: oklch(1 0 0 / 8%);
 }
 .liquid {
@@ -80,7 +80,7 @@
     transform: translateX(-14px);
   }
 }
-.outline {
+.heart-outline {
   fill: none;
   stroke: oklch(1 0 0 / 70%);
   stroke-width: 2.5;

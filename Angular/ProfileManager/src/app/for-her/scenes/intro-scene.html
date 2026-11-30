@@ -7,12 +7,12 @@
         <clipPath id="fh-heart-clip"><path [attr.d]="heart" /></clipPath>
       </defs>
       <g clip-path="url(#fh-heart-clip)">
-        <rect class="glass" width="100" height="90" />
+        <rect class="heart-glass" width="100" height="90" />
         <g [attr.transform]="liquidTransform()">
           <path class="liquid" d="M-20 6 Q-5 -2 10 6 T40 6 T70 6 T100 6 T130 6 V100 H-20 Z" />
         </g>
       </g>
-      <path class="outline" [attr.d]="heart" />
+      <path class="heart-outline" [attr.d]="heart" />
     </svg>
     <p class="pct" aria-hidden="true" data-testid="intro-percent">{{ percent() }}%</p>
     <p class="title">Getting things ready for {{ name() }}</p>

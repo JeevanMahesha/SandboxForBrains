@@ -29,11 +29,10 @@ test.describe('For Her: the first-visit journey', () => {
 
     await page.getByRole('button', { name: 'Open the envelope' }).click();
 
-    // The search ends on her card, which she accepts herself.
+    // The search ends on her card and plays out by itself: nothing for her to tap.
     await expect(page.getByTestId('search-count')).toHaveText('1');
-    await expect(page.getByTestId('her-status')).toHaveText('Shortlisted');
-    await page.getByRole('button', { name: 'Accept ♥' }).click();
     await expect(page.getByTestId('her-status')).toHaveText('Forever ♥');
+    await expect(page.getByRole('button', { name: /Accept/ })).toHaveCount(0);
     await expect(page.getByText('It was always going to be you.')).toBeVisible();
     await page.getByRole('button', { name: "There's more →" }).click();
 
@@ -106,7 +105,6 @@ test.describe('For Her: the first-visit journey', () => {
   }) => {
     await loginAsPartner();
     await page.getByRole('button', { name: 'Open the envelope' }).click();
-    await page.getByRole('button', { name: 'Accept ♥' }).click();
     await page.getByRole('button', { name: "There's more →" }).click();
     await expect(page.getByText('Our stars matched. Now draw them.')).toBeVisible();
     await expect.poll(async () => (await readForHerProgress())?.['lastScene']).toBeTruthy();
@@ -119,11 +117,39 @@ test.describe('For Her: the first-visit journey', () => {
     await loginAsAdmin();
     await page.goto('/for-you');
     await page.getByRole('button', { name: 'Open the envelope' }).click();
-    await page.getByRole('button', { name: 'Accept ♥' }).click();
     await page.getByRole('button', { name: "There's more →" }).click();
     await expect(page.getByText('Our stars matched. Now draw them.')).toBeVisible();
     await tapAllStars(page);
     await expect(page.getByTestId('letter-full')).toBeVisible();
     expect(await readForHerProgress()).toBeNull();
+  });
+
+  test('the search plays Shortlisted → Accepted → Forever ♥ on its own, like the mock', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.clock.install();
+    await loginAsAdmin();
+    await page.goto('/for-you');
+    await page
+      .getByRole('navigation', { name: 'Preview' })
+      .getByRole('button', { name: 'The search' })
+      .click();
+    await expect(page.getByRole('heading', { name: 'This is where I looked.' })).toBeVisible();
+
+    // 12 cards at about 320 ms each, then her card.
+    await page.clock.runFor(6_000);
+    await expect(page.getByRole('heading', { name: 'Out of all of them…' })).toBeVisible();
+    await expect(page.getByTestId('search-count')).toHaveText('1');
+    await expect(page.getByTestId('her-status')).toHaveText('Shortlisted');
+
+    await page.clock.runFor(2_200);
+    await expect(page.getByTestId('her-status')).toHaveText('Accepted');
+    await page.clock.runFor(1_200);
+    await expect(page.getByTestId('her-status')).toHaveText('Forever ♥');
+    await expect(page.getByText('∞')).toBeVisible();
+    await expect(page.getByRole('button', { name: "There's more →" })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Accept/ })).toHaveCount(0);
   });
 });

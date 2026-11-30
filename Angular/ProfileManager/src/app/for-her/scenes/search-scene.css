@@ -93,6 +93,10 @@
   background: var(--fh-rose-soft);
   color: var(--fh-rose);
 }
+.pill.forever {
+  background: var(--fh-grad);
+  color: white;
+}
 .ring {
   width: 108px;
   height: 108px;
@@ -113,7 +117,7 @@
   stroke: var(--fh-rose);
   stroke-linecap: round;
   stroke-dasharray: 283;
-  transition: stroke-dashoffset 1.2s ease;
+  transition: stroke-dashoffset 2s ease;
 }
 .ring .val {
   position: absolute;

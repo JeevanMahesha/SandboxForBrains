@@ -2,6 +2,7 @@ import {
   AUTH_PROJECT_ID as PROJECT_ID,
   clearAuth,
   createAdminUser,
+  createPartnerUser,
   waitForEmulators,
 } from './emulator';
 
@@ -13,4 +14,5 @@ export default async function globalSetup(): Promise<void> {
   await waitForEmulators();
   await clearAuth();
   await createAdminUser();
+  await createPartnerUser();
 }

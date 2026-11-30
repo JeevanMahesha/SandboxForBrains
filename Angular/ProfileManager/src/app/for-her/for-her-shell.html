@@ -1,0 +1,66 @@
+<div class="for-her">
+  @if (!reducedMotion) {
+    <div class="fh-petals" aria-hidden="true">
+      @for (n of petals; track n) {
+        <span>♥</span>
+      }
+    </div>
+  }
+  @if (service.isPreview()) {
+    <nav class="fh-preview" aria-label="Preview">
+      <b>Preview</b> <span>nothing is saved</span>
+      <a routerLink="/">Back to profiles</a>
+      @for (id of flow; track id) {
+        <button type="button" [attr.aria-current]="scene() === id" (click)="go(id)">
+          {{ sceneNames[id] }}
+        </button>
+      }
+    </nav>
+  }
+  <main class="fh-main">
+    @let content = service.content.value();
+    @if (content && service.savedProgress.hasValue()) {
+      @switch (scene()) {
+        @case (SCENE.welcome) {
+          <app-welcome-scene
+            [content]="content"
+            [preview]="service.isPreview()"
+            (done)="advance(SCENE.welcome)"
+          />
+        }
+        @case (SCENE.search) {
+          <app-search-scene [content]="content" (done)="advance(SCENE.search)" />
+        }
+        @case (SCENE.stars) {
+          <app-stars-scene (done)="advance(SCENE.stars)" />
+        }
+        @case (SCENE.letter) {
+          <app-letter-scene [content]="content" (done)="advance(SCENE.letter)" />
+        }
+        @case (SCENE.pairs) {
+          <app-pairs-scene (done)="advance(SCENE.pairs)" />
+        }
+        @case (SCENE.promises) {
+          <app-promises-scene [content]="content" (done)="promisesDone()" />
+        }
+        @case (SCENE.balloons) {
+          <app-balloons-scene [content]="content" (done)="advance(SCENE.balloons)" />
+        }
+        @default {
+          <app-home-scene
+            [content]="content"
+            [progress]="service.progress()"
+            (reasonPicked)="service.saveProgress({ lastReasonIndex: $event })"
+            (letterOpened)="letterOpened($event)"
+            (replay)="replay()"
+            (signOut)="signOut()"
+          />
+        }
+      }
+    } @else if (service.content.isLoading() || service.savedProgress.isLoading()) {
+      <p role="status">Loading…</p>
+    } @else {
+      <p role="status">Something is not ready yet. Please try again later.</p>
+    }
+  </main>
+</div>

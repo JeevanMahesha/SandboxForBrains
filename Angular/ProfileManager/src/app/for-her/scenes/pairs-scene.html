@@ -1,0 +1,30 @@
+<section class="fh-scene">
+  <p class="fh-kicker">A small game</p>
+  <h2>Find our pairs</h2>
+  <p class="fh-lead">Match our moments. The next part opens when you've found them all.</p>
+  <div class="fh-glass wrap">
+    <p class="stat">
+      <span
+        >Pairs found: <b data-testid="pairs-found">{{ pairsFound() }}</b> of 6</span
+      >
+      <span>Moves: {{ moves() }}</span>
+    </p>
+    <div class="mem">
+      @for (card of cards; track $index) {
+        <button
+          type="button"
+          class="mcard"
+          [class.up]="isUp($index)"
+          [class.matched]="matched().has($index)"
+          [attr.aria-label]="label($index)"
+          [attr.data-pair]="card.pair"
+          (click)="flip($index)"
+        >
+          <span aria-hidden="true">{{ isUp($index) ? card.symbol : '♥' }}</span>
+        </button>
+      }
+    </div>
+  </div>
+  <p class="done fh-hand" role="status">{{ complete() ? 'All found ♥' : '' }}</p>
+  <app-skip-anyway (skip)="done.emit()" />
+</section>

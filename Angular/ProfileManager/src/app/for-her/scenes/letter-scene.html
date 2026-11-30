@@ -1,0 +1,12 @@
+<section class="fh-scene">
+  <p class="fh-kicker">A letter</p>
+  <h2>For you</h2>
+  <div class="paper">
+    <!-- Screen readers get the whole letter at once instead of the typing. -->
+    <p class="sr-only" data-testid="letter-full">{{ fullText() }}</p>
+    <p class="fh-hand text" aria-hidden="true">{{ typed() }}<span class="caret"></span></p>
+  </div>
+  @if (finished()) {
+    <button type="button" class="fh-btn" (click)="done.emit()">Continue →</button>
+  }
+</section>

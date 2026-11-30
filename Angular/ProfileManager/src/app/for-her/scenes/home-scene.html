@@ -1,0 +1,98 @@
+<section class="fh-scene">
+  <p class="fh-kicker">Our space</p>
+  <h2>Welcome home, {{ content().displayName }}</h2>
+  <p class="fh-lead">This part stays. Come back whenever you like.</p>
+  <div class="hub">
+    @if (daysSinceYes() !== null) {
+      <div class="fh-glass tile">
+        <h3>Since you said yes</h3>
+        <div class="bigtxt" data-testid="days-since">{{ daysSinceYes() }}</div>
+        <div class="muted">days</div>
+      </div>
+    }
+    @if (weddingTile(); as wedding) {
+      <div class="fh-glass tile">
+        <h3>{{ wedding.title }}</h3>
+        <div class="bigtxt" data-testid="days-wedding">{{ wedding.days }}</div>
+        <div class="muted">{{ wedding.caption }}</div>
+      </div>
+    }
+    @if (reasons().length) {
+      <div class="fh-glass tile">
+        <h3>Reasons jar</h3>
+        <button
+          type="button"
+          class="jar"
+          aria-label="Pull a reason from the jar"
+          (click)="pullReason()"
+        >
+          <span aria-hidden="true">🫙</span>
+        </button>
+        <p class="reason fh-hand" role="status" data-testid="reason">
+          {{ reason() ?? 'Tap the jar to pull one out' }}
+        </p>
+      </div>
+    }
+    @if (letters().length) {
+      <div class="fh-glass tile">
+        <h3>Open when…</h3>
+        <div class="ow">
+          @for (letter of letters(); track letter.id) {
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              [class.read]="isRead(letter.id)"
+              (click)="open(letter)"
+            >
+              {{ letter.title }}
+            </button>
+          }
+        </div>
+      </div>
+    }
+    @if (promises().length) {
+      <div class="fh-glass tile wide">
+        <h3>My promises to you</h3>
+        <p class="muted">
+          All {{ promises().length }} accepted by you
+          @if (progress().promisesAcceptedAt; as when) {
+            on {{ when | date: 'longDate' }}
+          }
+          .
+        </p>
+        <ul class="plist fh-hand">
+          @for (promise of promises(); track $index) {
+            <li>{{ promise }}</li>
+          }
+        </ul>
+      </div>
+    }
+    <div class="fh-glass tile wide replay">
+      <div>
+        <h3>Watch it again</h3>
+        <p class="muted">Replay the whole journey from the start.</p>
+      </div>
+      <button type="button" class="fh-btn ghost" (click)="replay.emit()">Replay ↺</button>
+    </div>
+  </div>
+  <!-- A quiet footer, set apart from the tiles: there when she needs it, never in the way. -->
+  <footer class="foot">
+    <button type="button" class="signout" (click)="signOut.emit()">Sign out</button>
+  </footer>
+  <!-- The open-when letter, as a popup on paper (like the mock). Esc or Close shuts it. -->
+  <dialog
+    #letterDialog
+    tabindex="-1"
+    class="letter-dialog"
+    aria-labelledby="open-when-title"
+    (close)="openId.set(null)"
+    (click)="closeOnBackdrop($event)"
+    (keydown.escape)="close()"
+  >
+    @if (openLetter(); as letter) {
+      <p id="open-when-title" class="fh-kicker">Open when {{ letter.title }}</p>
+      <p class="paper-text fh-hand" data-testid="open-when-body">{{ letter.body }}</p>
+    }
+    <button type="button" class="fh-btn ghost" (click)="close()">Close</button>
+  </dialog>
+</section>

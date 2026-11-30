@@ -1,0 +1,162 @@
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  overflow: hidden;
+}
+.curtain {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50.5%;
+  transition: transform 1.6s cubic-bezier(0.65, 0, 0.25, 1);
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 28px,
+      oklch(0 0 0 / 14%) 40px,
+      oklch(1 0 0 / 7%) 52px,
+      transparent 70px
+    ),
+    linear-gradient(180deg, oklch(0.5 0.19 8), oklch(0.36 0.17 350));
+}
+.curtain::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: oklch(0.78 0.13 80);
+}
+.l {
+  left: 0;
+}
+.l::after {
+  right: 0;
+}
+.r {
+  right: 0;
+}
+.r::after {
+  left: 0;
+}
+.opening .l {
+  transform: translateX(-102%);
+}
+.opening .r {
+  transform: translateX(102%);
+}
+.card {
+  position: relative;
+  width: min(360px, 100%);
+  text-align: center;
+  color: white;
+  transition:
+    opacity 0.7s,
+    transform 0.7s;
+}
+.opening .card {
+  opacity: 0;
+  transform: scale(0.94);
+}
+.heart {
+  width: 150px;
+  height: 135px;
+  display: block;
+  margin: 0 auto 6px;
+}
+.heart-glass {
+  fill: oklch(1 0 0 / 8%);
+}
+.liquid {
+  fill: oklch(0.8 0.15 5);
+  animation: sway 2.2s ease-in-out infinite alternate;
+}
+@keyframes sway {
+  to {
+    transform: translateX(-14px);
+  }
+}
+.heart-outline {
+  fill: none;
+  stroke: oklch(1 0 0 / 70%);
+  stroke-width: 2.5;
+}
+.pct {
+  margin: 0;
+  font:
+    600 30px 'Fraunces',
+    serif;
+  font-variant-numeric: tabular-nums;
+}
+.title {
+  margin: 2px 0 14px;
+  font:
+    600 22px 'Fraunces',
+    serif;
+}
+.steps {
+  list-style: none;
+  padding: 0;
+  margin: 0 auto;
+  max-width: 320px;
+  display: grid;
+  gap: 7px;
+  text-align: left;
+}
+.steps li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 0.5s,
+    transform 0.5s;
+}
+.steps li.show {
+  opacity: 0.6;
+  transform: none;
+}
+.steps li.now {
+  opacity: 1;
+}
+.mark {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  border-radius: 50%;
+}
+.now .mark {
+  border: 2.5px solid oklch(1 0 0 / 35%);
+  border-top-color: white;
+  animation: spin 0.9s linear infinite;
+}
+.done .mark {
+  background: oklch(1 0 0 / 90%);
+  color: var(--fh-rose);
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.note {
+  margin-top: 18px;
+  font-size: 22px;
+}
+.skip {
+  margin-top: 8px;
+  border: 0;
+  background: none;
+  color: white;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}

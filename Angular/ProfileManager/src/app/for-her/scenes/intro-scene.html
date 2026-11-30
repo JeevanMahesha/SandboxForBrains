@@ -1,0 +1,36 @@
+<div class="intro" [class.opening]="opening()">
+  <div class="curtain l"></div>
+  <div class="curtain r"></div>
+  <div class="card">
+    <svg class="heart" viewBox="0 0 100 90" aria-hidden="true">
+      <defs>
+        <clipPath id="fh-heart-clip"><path [attr.d]="heart" /></clipPath>
+      </defs>
+      <g clip-path="url(#fh-heart-clip)">
+        <rect class="heart-glass" width="100" height="90" />
+        <g [attr.transform]="liquidTransform()">
+          <path class="liquid" d="M-20 6 Q-5 -2 10 6 T40 6 T70 6 T100 6 T130 6 V100 H-20 Z" />
+        </g>
+      </g>
+      <path class="heart-outline" [attr.d]="heart" />
+    </svg>
+    <p class="pct" aria-hidden="true" data-testid="intro-percent">{{ percent() }}%</p>
+    <p class="title">Getting things ready for {{ name() }}</p>
+    <ul class="steps" aria-hidden="true">
+      @for (step of steps; track $index) {
+        <li
+          [class.show]="$index <= current()"
+          [class.now]="$index === current()"
+          [class.done]="$index < current()"
+        >
+          <span class="mark">{{ $index < current() ? '✓' : '' }}</span>{{ step }}
+        </li>
+      }
+    </ul>
+    <p class="note fh-hand">{{ note() }}</p>
+    <p class="sr-only" role="status">{{ status() }}</p>
+    @if (skippable()) {
+      <button type="button" class="skip" (click)="skip()">Skip intro (preview)</button>
+    }
+  </div>
+</div>

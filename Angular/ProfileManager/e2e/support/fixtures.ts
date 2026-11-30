@@ -2,6 +2,7 @@ import { expect, type Page, test as base } from '@playwright/test';
 import {
   ADMIN_USER,
   AUTH_SESSION_KEY,
+  PARTNER_USER,
   PROJECT_ID,
   adminSessionEntry,
   clearFirestore,
@@ -19,6 +20,8 @@ interface Fixtures {
    * form itself is under test.
    */
   loginAsAdmin: () => Promise<void>;
+  /** Starts signed in as the partner (same mechanism as `loginAsAdmin`) and opens `/`. */
+  loginAsPartner: () => Promise<void>;
   /** Logs in through the real login form. */
   loginThroughForm: () => Promise<void>;
 }
@@ -55,6 +58,21 @@ export const test = base.extend<Fixtures>({
       );
       await page.goto('/');
       await expect(page).toHaveURL(/\/$/);
+    });
+  },
+  loginAsPartner: async ({ page }, use) => {
+    await use(async () => {
+      const entry = await adminSessionEntry(PARTNER_USER);
+      await page.addInitScript(
+        ([key, value]) => {
+          if (!sessionStorage.getItem('e2e-session-seeded')) {
+            sessionStorage.setItem('e2e-session-seeded', '1');
+            sessionStorage.setItem(key, value);
+          }
+        },
+        [AUTH_SESSION_KEY, entry],
+      );
+      await page.goto('/');
     });
   },
   loginThroughForm: async ({ page }, use) => {

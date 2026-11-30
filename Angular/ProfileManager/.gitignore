@@ -49,6 +49,8 @@ Thumbs.db
 
 # Environment variables with real credentials (never commit)
 src/environments/environment.ts
+# Personal "For Her" content (see docs/for-her-partner-setup.md); only the example is committed
+scripts/for-her-content.json
 
 #Firebase
 .firebase/

@@ -1,0 +1,139 @@
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  margin-bottom: 14px;
+  text-align: left;
+}
+.muted {
+  font-size: 13px;
+  color: var(--fh-muted);
+}
+.right {
+  text-align: right;
+}
+.counter {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 22px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+  min-height: 230px;
+}
+.pcard {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 12px;
+  border-radius: 14px;
+  text-align: left;
+  transition:
+    opacity 0.5s,
+    transform 0.5s,
+    filter 0.5s;
+}
+.av {
+  width: 38px;
+  height: 38px;
+  border-radius: 14px;
+  flex: none;
+  background: var(--fh-border);
+  filter: blur(2px);
+}
+.lines {
+  flex: 1;
+}
+.lines i {
+  display: block;
+  height: 9px;
+  border-radius: 99px;
+  background: var(--fh-border);
+  margin: 4px 0;
+}
+.pcard.pending {
+  opacity: 0.45;
+}
+.pcard.pending .lines i:first-child {
+  background: oklch(0.3 0.06 350 / 45%);
+}
+.pcard.gone {
+  opacity: 0;
+  transform: scale(0.6);
+  filter: blur(4px);
+}
+.her {
+  max-width: 380px;
+  margin: 4px auto 0;
+  padding: 22px;
+  box-shadow: 0 30px 60px -30px oklch(0.5 0.2 5 / 60%);
+  animation: fh-rise 0.8s ease both;
+}
+.her-av {
+  width: 96px;
+  height: 96px;
+  border-radius: 25px;
+  margin: 0 auto 12px;
+  background: var(--fh-grad);
+  display: grid;
+  place-items: center;
+  color: white;
+  font-size: 36px;
+}
+.pill {
+  display: inline-block;
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--fh-rose-soft);
+  color: var(--fh-rose);
+}
+.pill.forever {
+  background: var(--fh-grad);
+  color: white;
+}
+.score-ring {
+  width: 108px;
+  height: 108px;
+  margin: 14px auto 4px;
+  position: relative;
+}
+.score-ring svg {
+  transform: rotate(-90deg);
+}
+.score-ring circle {
+  fill: none;
+  stroke-width: 9;
+}
+.score-ring .track {
+  stroke: var(--fh-border);
+}
+.score-ring .fill {
+  stroke: var(--fh-rose);
+  stroke-linecap: round;
+  stroke-dasharray: 283;
+  transition: stroke-dashoffset 2s ease;
+}
+.score-ring .val {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font:
+    600 24px 'Fraunces',
+    serif;
+}
+.line {
+  font-size: 26px;
+  margin: 12px 0 0;
+  color: var(--fh-rose);
+}
+.actions {
+  margin-top: 22px;
+  min-height: 48px;
+}

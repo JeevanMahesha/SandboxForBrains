@@ -1,0 +1,27 @@
+<section class="fh-scene">
+  <p class="fh-kicker">Last one</p>
+  <h2>Pop the balloons</h2>
+  <p class="fh-lead">Each one is carrying a word. Pop them all to read what they say.</p>
+  <div class="fh-glass sky">
+    @for (word of order(); track $index) {
+      <button
+        type="button"
+        [class]="`balloon spot-${$index} tone-${$index % 5}`"
+        [class.popped]="revealed().has(word)"
+        [attr.aria-label]="`Balloon ${$index + 1} of ${$count}`"
+        [disabled]="revealed().has(word)"
+        (click)="pop(word)"
+      >
+        <span class="b"></span>
+      </button>
+    }
+  </div>
+  <!-- The slots hint at each word's length; screen readers get the words from the status line. -->
+  <p class="sentence fh-hand" aria-hidden="true" [class.done]="complete()">
+    @for (word of words(); track $index) {
+      <span class="slot" [class.on]="revealed().has($index)">{{ word }}</span>
+    }
+  </p>
+  <p class="sr-only" role="status">{{ status() }}</p>
+  <app-skip-anyway (skip)="done.emit()" />
+</section>

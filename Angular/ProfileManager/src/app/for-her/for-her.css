@@ -1,0 +1,163 @@
+@import '@fontsource/fraunces/latin-400.css';
+@import '@fontsource/fraunces/latin-600.css';
+@import '@fontsource/caveat/latin-500.css';
+@import '@fontsource/caveat/latin-700.css';
+
+.for-her {
+  color-scheme: only light;
+  --fh-bg: oklch(0.97 0.015 350);
+  --fh-fg: oklch(0.22 0.05 350);
+  --fh-muted: oklch(0.47 0.04 350);
+  --fh-card: oklch(1 0 0 / 62%);
+  --fh-solid: oklch(0.99 0.006 350);
+  --fh-border: oklch(0.3 0.06 350 / 14%);
+  --fh-rose: oklch(0.52 0.2 5);
+  --fh-rose-soft: oklch(0.93 0.05 5);
+  --fh-grad: linear-gradient(135deg, oklch(0.55 0.21 5), oklch(0.5 0.24 300));
+  --fh-paper: oklch(0.985 0.012 80);
+  --fh-ink: oklch(0.3 0.06 20);
+  position: relative;
+  min-height: 100dvh;
+  color: var(--fh-fg);
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-x: hidden;
+  background:
+    radial-gradient(40rem 40rem at 0% 0%, oklch(0.85 0.1 5 / 55%), transparent 70%),
+    radial-gradient(36rem 36rem at 100% 100%, oklch(0.82 0.11 300 / 45%), transparent 70%),
+    radial-gradient(30rem 30rem at 80% 10%, oklch(0.9 0.08 60 / 45%), transparent 70%), var(--fh-bg);
+}
+.for-her .fh-hand {
+  font-family: 'Caveat', cursive;
+}
+.for-her .fh-main {
+  min-height: 100dvh;
+  padding: 56px 16px 40px;
+  display: grid;
+  place-items: center;
+}
+.for-her .fh-scene {
+  width: 100%;
+  max-width: 720px;
+  text-align: center;
+  animation: fh-rise 0.7s ease both;
+}
+@keyframes fh-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.for-her h1,
+.for-her h2 {
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 600;
+  line-height: 1.12;
+  margin: 8px 0 12px;
+}
+.for-her h1 {
+  font-size: clamp(30px, 6vw, 46px);
+}
+.for-her h2 {
+  font-size: clamp(24px, 4.5vw, 32px);
+}
+.for-her .fh-kicker {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fh-rose);
+  font-weight: 600;
+}
+.for-her .fh-lead {
+  font-size: 17px;
+  max-width: 46ch;
+  margin: 0 auto 26px;
+  color: var(--fh-muted);
+}
+.for-her .fh-glass {
+  background: var(--fh-card);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--fh-border);
+  border-radius: 25px;
+}
+.for-her .fh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  cursor: pointer;
+  padding: 14px 24px;
+  border-radius: 999px;
+  font: 600 15px/1 inherit;
+  color: white;
+  background: var(--fh-grad);
+}
+.for-her .fh-btn.ghost {
+  background: transparent;
+  color: var(--fh-fg);
+  border: 1px solid var(--fh-border);
+}
+.for-her :focus-visible {
+  outline: 3px solid var(--fh-rose);
+  outline-offset: 3px;
+}
+.for-her .fh-petals {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.for-her .fh-petals span {
+  position: absolute;
+  bottom: -30px;
+  color: var(--fh-rose);
+  opacity: 0.3;
+  animation: fh-float linear infinite;
+}
+.for-her .fh-petals span:nth-child(1) {
+  left: 8%;
+  animation-duration: 15s;
+}
+.for-her .fh-petals span:nth-child(2) {
+  left: 22%;
+  animation-duration: 19s;
+}
+@keyframes fh-float {
+  to {
+    transform: translateY(-115vh) rotate(40deg);
+  }
+}
+.for-her .fh-preview {
+  position: fixed;
+  top: 0;
+  inset-inline: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 16px;
+  font-size: 12px;
+  background: var(--fh-solid);
+  border-bottom: 1px solid var(--fh-border);
+}
+.for-her .fh-preview button {
+  border: 1px solid var(--fh-border);
+  background: transparent;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+.for-her .fh-preview button[aria-current='true'] {
+  background: var(--fh-rose);
+  color: white;
+}
+@media (prefers-reduced-motion: reduce) {
+  .for-her *,
+  .for-her *::before,
+  .for-her *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

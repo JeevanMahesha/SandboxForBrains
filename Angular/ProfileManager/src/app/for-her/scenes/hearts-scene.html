@@ -1,0 +1,33 @@
+<section class="fh-scene">
+  <p class="fh-kicker">Last one</p>
+  <h2>Catch my hearts</h2>
+  <p class="fh-lead">20 seconds. Catch as many as you can. Every one counts.</p>
+  <div class="fh-glass wrap">
+    <p class="stat">
+      <span
+        >Hearts: <b data-testid="hearts-score">{{ score() }}</b></span
+      >
+      <span>{{ timeLeft() }}s</span>
+    </p>
+    <div class="arena">
+      @if (phase() === 'ready') {
+        <button type="button" class="start fh-hand" (click)="start()">Tap to start ♥</button>
+      }
+      @for (heart of hearts(); track heart.id) {
+        <button
+          type="button"
+          [class]="`heart lane-${heart.lane}`"
+          [class.rare]="heart.rare"
+          [class.fall]="falls"
+          [attr.aria-label]="heart.rare ? 'Catch the big heart, worth 3' : 'Catch the heart'"
+          (pointerdown)="catchHeart(heart)"
+          (click)="catchHeart(heart)"
+        >
+          <span aria-hidden="true">{{ heart.rare ? '💖' : '❤️' }}</span>
+        </button>
+      }
+    </div>
+  </div>
+  <p class="end fh-hand" role="status" data-testid="hearts-end">{{ endLine() }}</p>
+  <app-skip-anyway (skip)="done.emit()" />
+</section>

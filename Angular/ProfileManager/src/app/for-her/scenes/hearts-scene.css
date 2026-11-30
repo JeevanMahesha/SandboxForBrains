@@ -1,0 +1,77 @@
+.wrap {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px;
+}
+.stat {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--fh-muted);
+  margin: 0 0 10px;
+}
+.arena {
+  position: relative;
+  height: 340px;
+  border-radius: 14px;
+  overflow: hidden;
+  touch-action: manipulation;
+  background: linear-gradient(var(--fh-rose-soft), var(--fh-solid));
+  border: 1px solid var(--fh-border);
+}
+.start {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-size: 30px;
+  font-weight: 700;
+  color: var(--fh-rose);
+}
+.heart {
+  position: absolute;
+  top: 40%;
+  border: 0;
+  background: none;
+  padding: 14px;
+  font-size: 44px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.heart.fall {
+  top: -72px;
+  animation: fall 6s linear forwards;
+}
+.heart.rare {
+  font-size: 52px;
+}
+.lane-0 {
+  left: 2%;
+}
+.lane-1 {
+  left: 22%;
+}
+.lane-2 {
+  left: 41%;
+}
+.lane-3 {
+  left: 60%;
+}
+.lane-4 {
+  left: 78%;
+}
+@keyframes fall {
+  to {
+    transform: translateY(430px);
+  }
+}
+.end {
+  min-height: 30px;
+  margin: 12px 0 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--fh-rose);
+}

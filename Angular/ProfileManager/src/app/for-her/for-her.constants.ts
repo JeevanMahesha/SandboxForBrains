@@ -13,12 +13,15 @@ export const SCENE = {
   home: 7,
 } as const;
 
-/** The scenes of the first-visit journey, in order. The games are added here when they exist. */
+/** The scenes of the first-visit journey, in order. Each game opens the next scene by itself. */
 export const FLOW: readonly number[] = [
   SCENE.welcome,
   SCENE.search,
+  SCENE.stars,
   SCENE.letter,
+  SCENE.pairs,
   SCENE.promises,
+  SCENE.hearts,
   SCENE.home,
 ];
 
@@ -29,6 +32,9 @@ export const PASS_QUIPS = [
 ];
 
 /** Whether the visitor asked for less motion; scenes then show the end state straight away. */
+/** Symbols of the memory game, one per pair (stand-ins for photos; the app stores none). */
+export const PAIR_SYMBOLS = ['🌹', '☕', '🌙', '🎬', '🍰', '✈️'];
+
 export function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }

@@ -27,11 +27,20 @@
         @case (SCENE.search) {
           <app-search-scene [content]="content" (done)="advance(SCENE.search)" />
         }
+        @case (SCENE.stars) {
+          <app-stars-scene (done)="advance(SCENE.stars)" />
+        }
         @case (SCENE.letter) {
           <app-letter-scene [content]="content" (done)="advance(SCENE.letter)" />
         }
+        @case (SCENE.pairs) {
+          <app-pairs-scene (done)="advance(SCENE.pairs)" />
+        }
         @case (SCENE.promises) {
           <app-promises-scene [content]="content" (done)="promisesDone()" />
+        }
+        @case (SCENE.hearts) {
+          <app-hearts-scene (done)="advance(SCENE.hearts)" />
         }
         @default {
           <app-home-scene

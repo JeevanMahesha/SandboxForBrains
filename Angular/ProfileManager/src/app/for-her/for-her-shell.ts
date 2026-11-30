@@ -4,10 +4,13 @@ import { ThemeService } from '../services/theme.service';
 import { AuthService } from '../services/auth.service';
 import { FLOW, prefersReducedMotion, SCENE } from './for-her.constants';
 import { ForHerService } from './for-her.service';
+import { HeartsScene } from './scenes/hearts-scene';
 import { HomeScene } from './scenes/home-scene';
 import { LetterScene } from './scenes/letter-scene';
+import { PairsScene } from './scenes/pairs-scene';
 import { PromisesScene } from './scenes/promises-scene';
 import { SearchScene } from './scenes/search-scene';
+import { StarsScene } from './scenes/stars-scene';
 import { WelcomeScene } from './scenes/welcome-scene';
 
 const PETALS = [1, 2];
@@ -18,7 +21,17 @@ const PETALS = [1, 2];
  */
 @Component({
   selector: 'app-for-her-shell',
-  imports: [HomeScene, LetterScene, PromisesScene, RouterLink, SearchScene, WelcomeScene],
+  imports: [
+    HeartsScene,
+    PairsScene,
+    StarsScene,
+    HomeScene,
+    LetterScene,
+    PromisesScene,
+    RouterLink,
+    SearchScene,
+    WelcomeScene,
+  ],
   templateUrl: './for-her-shell.html',
   styleUrl: './for-her.css',
   // The area's look (rose tokens, glass, buttons) is shared by every scene component, so the
@@ -38,8 +51,11 @@ export default class ForHerShell implements OnDestroy {
   protected readonly sceneNames: Record<number, string> = {
     [SCENE.welcome]: 'Welcome',
     [SCENE.search]: 'The search',
+    [SCENE.stars]: 'Our stars',
     [SCENE.letter]: 'Letter',
+    [SCENE.pairs]: 'Find our pairs',
     [SCENE.promises]: 'Promises',
+    [SCENE.hearts]: 'Catch my hearts',
     [SCENE.home]: 'Our space',
   };
 

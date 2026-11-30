@@ -1,5 +1,6 @@
 import { readForHerProgress, seedForHerContent } from './support/emulator';
 import { expect, test } from './support/fixtures';
+import { matchAllPairs, tapAllStars } from './support/for-her-games';
 
 const CONTENT = {
   displayName: 'Asha',
@@ -19,7 +20,7 @@ test.describe('For Her: the first-visit journey', () => {
     await seedForHerContent(CONTENT);
   });
 
-  test('welcome → search → letter → promises → Our space, saved and resumable', async ({
+  test('welcome → search → games → letter → promises → Our space, saved and resumable', async ({
     page,
     loginAsPartner,
   }) => {
@@ -36,10 +37,15 @@ test.describe('For Her: the first-visit journey', () => {
     await expect(page.getByText('It was always going to be you.')).toBeVisible();
     await page.getByRole('button', { name: "There's more →" }).click();
 
+    // The stars game opens the letter by itself.
+    await tapAllStars(page);
     await expect(page.getByTestId('letter-full')).toHaveText(
       /First line of the letter\.\s+Second line\./,
     );
     await page.getByRole('button', { name: 'Continue →' }).click();
+
+    // The pairs game opens the promises by itself.
+    await matchAllPairs(page);
 
     // Passing never works; accepting does.
     await page.getByRole('button', { name: 'Pass' }).click();
@@ -48,7 +54,20 @@ test.describe('For Her: the first-visit journey', () => {
     await expect(page.getByTestId('promise-card')).toContainText('Promise 2 of 2');
     await page.getByRole('button', { name: 'Accept' }).click();
     await expect(page.getByRole('heading', { name: "It's a match." })).toBeVisible();
-    await page.getByRole('button', { name: 'Continue →' }).click();
+    await page.getByRole('button', { name: 'One last game →' }).click();
+
+    // Hearts: a fake clock makes the 20 seconds instant.
+    await page.clock.install();
+    await page.getByRole('button', { name: 'Tap to start ♥' }).click();
+    await page.clock.runFor(1000);
+    await page
+      .getByRole('button', { name: /^Catch the (big )?heart/ })
+      .first()
+      .click();
+    await expect(page.getByTestId('hearts-score')).not.toHaveText('0');
+    await page.clock.runFor(20000);
+    await expect(page.getByTestId('hearts-end')).toContainText('The rest were already yours');
+    await page.clock.runFor(3000);
 
     await expect(page.getByRole('heading', { name: 'Welcome home, Asha' })).toBeVisible();
     await expect(page.getByTestId('days-since')).not.toHaveText('0');
@@ -89,11 +108,11 @@ test.describe('For Her: the first-visit journey', () => {
     await page.getByRole('button', { name: 'Open the envelope' }).click();
     await page.getByRole('button', { name: 'Accept ♥' }).click();
     await page.getByRole('button', { name: "There's more →" }).click();
-    await expect(page.getByTestId('letter-full')).toBeVisible();
+    await expect(page.getByText('Our stars matched. Now draw them.')).toBeVisible();
     await expect.poll(async () => (await readForHerProgress())?.['lastScene']).toBeTruthy();
 
     await page.reload();
-    await expect(page.getByTestId('letter-full')).toBeVisible();
+    await expect(page.getByText('Our stars matched. Now draw them.')).toBeVisible();
   });
 
   test('the admin preview saves nothing', async ({ page, loginAsAdmin }) => {
@@ -102,6 +121,8 @@ test.describe('For Her: the first-visit journey', () => {
     await page.getByRole('button', { name: 'Open the envelope' }).click();
     await page.getByRole('button', { name: 'Accept ♥' }).click();
     await page.getByRole('button', { name: "There's more →" }).click();
+    await expect(page.getByText('Our stars matched. Now draw them.')).toBeVisible();
+    await tapAllStars(page);
     await expect(page.getByTestId('letter-full')).toBeVisible();
     expect(await readForHerProgress()).toBeNull();
   });

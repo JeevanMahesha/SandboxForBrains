@@ -1,0 +1,39 @@
+<section class="fh-scene">
+  <p class="fh-kicker">A small game</p>
+  <h2>Our stars matched. Now draw them.</h2>
+  <p class="fh-lead">
+    Tap the stars in order, starting with the one that twinkles. They make something.
+  </p>
+  <div class="sky" [class.complete]="complete()">
+    <svg viewBox="0 0 100 100">
+      @for (line of lines(); track $index) {
+        <line
+          [attr.x1]="line.from.x"
+          [attr.y1]="line.from.y"
+          [attr.x2]="line.to.x"
+          [attr.y2]="line.to.y"
+        />
+      }
+      @for (star of stars; track $index) {
+        <g
+          role="button"
+          tabindex="0"
+          class="star"
+          [class.next]="$index === next()"
+          [class.done]="$index < next()"
+          [class.wrong]="wrong() === $index"
+          [attr.aria-label]="`Star ${$index + 1} of ${$count}`"
+          (click)="tap($index)"
+          (keydown.enter)="tap($index)"
+          (keydown.space)="tap($index); $event.preventDefault()"
+        >
+          <circle class="hit" r="7" [attr.cx]="star.x" [attr.cy]="star.y" />
+          <circle class="dot" r="1.6" [attr.cx]="star.x" [attr.cy]="star.y" />
+        </g>
+      }
+    </svg>
+    <p class="won fh-hand" aria-hidden="true">unlocked ♥</p>
+  </div>
+  <p class="sr-only" role="status">{{ announcement() }}</p>
+  <app-skip-anyway (skip)="done.emit()" />
+</section>

@@ -1,0 +1,46 @@
+.wrap {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px;
+}
+.stat {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--fh-muted);
+  margin: 0 0 10px;
+}
+.mem {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.mcard {
+  aspect-ratio: 3 / 4;
+  border: 0;
+  border-radius: 14px;
+  font-size: 30px;
+  cursor: pointer;
+  background: var(--fh-grad);
+  color: white;
+}
+.mcard.up {
+  background: var(--fh-paper);
+  animation: flip 0.3s;
+}
+.mcard.matched {
+  background: var(--fh-rose-soft);
+  cursor: default;
+}
+@keyframes flip {
+  50% {
+    transform: scaleX(0);
+  }
+}
+.done {
+  min-height: 30px;
+  margin: 12px 0 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--fh-rose);
+}

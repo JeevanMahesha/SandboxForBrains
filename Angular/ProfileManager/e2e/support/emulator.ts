@@ -81,18 +81,35 @@ export async function createPartnerUser(): Promise<void> {
   });
 }
 
+type FirestoreJson = string | number | FirestoreJson[] | { [key: string]: FirestoreJson };
+
+function toJsonValue(value: FirestoreJson): Record<string, unknown> {
+  if (typeof value === 'number') return { integerValue: String(value) };
+  if (typeof value === 'string') return { stringValue: value };
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(toJsonValue) } };
+  return {
+    mapValue: {
+      fields: Object.fromEntries(Object.entries(value).map(([k, v]) => [k, toJsonValue(v)])),
+    },
+  };
+}
+
 /** Writes `forHer/content` straight into the emulator (bypasses the rules via the owner token). */
-export async function seedForHerContent(fields: Record<string, string | number>): Promise<void> {
-  const converted = Object.fromEntries(
-    Object.entries(fields).map(([k, v]) => [
-      k,
-      typeof v === 'number' ? { integerValue: String(v) } : { stringValue: v },
-    ]),
-  );
+export async function seedForHerContent(fields: Record<string, FirestoreJson>): Promise<void> {
   await request(`${FIRESTORE_DOCS}/forHer/content`, {
     method: 'PATCH',
-    body: JSON.stringify({ fields: converted }),
+    body: JSON.stringify({
+      fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, toJsonValue(v)])),
+    }),
   });
+}
+
+/** Reads `forHer/progress` as plain JSON (owner token), or `null` when it does not exist. */
+export async function readForHerProgress(): Promise<Record<string, unknown> | null> {
+  const response = await fetch(`${FIRESTORE_DOCS}/forHer/progress`, { headers: OWNER_HEADERS });
+  if (response.status === 404) return null;
+  const { fields } = (await response.json()) as { fields?: Record<string, unknown> };
+  return fields ?? {};
 }
 
 /** Key the Firebase Auth SDK stores the signed-in user under (session persistence). */

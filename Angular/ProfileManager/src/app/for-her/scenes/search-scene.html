@@ -1,0 +1,53 @@
+<section class="fh-scene">
+  <p class="fh-kicker">The search</p>
+  <h2>This is where I looked.</h2>
+  <div class="fh-glass head">
+    <div>
+      <div class="muted">Profiles</div>
+      <div class="counter" data-testid="search-count">{{ remaining() }}</div>
+    </div>
+    <div class="muted right">Months of searching,<br />reading, hoping…</div>
+  </div>
+  <p class="sr-only" role="status">{{ announcement() }}</p>
+  @if (phase() === 'searching') {
+    <div class="grid" aria-hidden="true">
+      @for (state of cards(); track $index) {
+        <div
+          class="fh-glass pcard"
+          [class.pending]="state === 'pending'"
+          [class.gone]="state === 'gone'"
+        >
+          <span class="av"></span>
+          <span class="lines"><i></i><i></i></span>
+        </div>
+      }
+    </div>
+  } @else {
+    <div class="fh-glass her">
+      <div class="her-av" aria-hidden="true">♥</div>
+      <h2>{{ content().displayName }}</h2>
+      <p>
+        <span class="pill" data-testid="her-status">{{ statusLabel() }}</span>
+      </p>
+      <div class="ring" aria-hidden="true">
+        <svg viewBox="0 0 108 108" width="108" height="108">
+          <circle class="track" cx="54" cy="54" r="45" />
+          <circle class="fill" cx="54" cy="54" r="45" [attr.stroke-dashoffset]="dashOffset()" />
+        </svg>
+        <span class="val">{{ phase() === 'forever' ? '∞' : '…' }}</span>
+      </div>
+      @if (phase() === 'forever') {
+        <p class="fh-hand line">
+          {{ content().searchLine ?? '…it was always going to be you.' }}
+        </p>
+      }
+    </div>
+    <div class="actions">
+      @if (phase() === 'shortlisted') {
+        <button type="button" class="fh-btn" (click)="accept()">Accept ♥</button>
+      } @else if (phase() === 'forever') {
+        <button type="button" class="fh-btn" (click)="done.emit()">There's more →</button>
+      }
+    </div>
+  }
+</section>

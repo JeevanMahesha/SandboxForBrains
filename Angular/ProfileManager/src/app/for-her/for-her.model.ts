@@ -3,16 +3,26 @@ export interface ForHerContent {
   displayName: string;
   /** How many profiles were searched, filled by the seed script (her account cannot count them). */
   searchedCount: number;
+  /** The second line of the welcome, after "Hi {name}."; a default is used when absent. */
   greeting?: string;
+  /** The handwritten line under her card once she accepts it. */
   searchLine?: string;
+  /** Paragraphs of the letter. */
   letter?: string[];
   promises?: string[];
   passQuips?: string[];
   reasons?: string[];
-  openWhen?: { id: string; title: string; body: string }[];
+  openWhen?: OpenWhenLetter[];
+  /** `YYYY-MM-DD` */
   yesDate?: string;
+  /** `YYYY-MM-DD` */
   weddingDate?: string;
-  heartsEndLine?: string;
+}
+
+export interface OpenWhenLetter {
+  id: string;
+  title: string;
+  body: string;
 }
 
 /** `forHer/progress`: written by the partner, read by both. */

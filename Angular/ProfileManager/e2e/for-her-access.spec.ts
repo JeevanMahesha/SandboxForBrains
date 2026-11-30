@@ -12,7 +12,7 @@ test.describe('For Her: access and light mode', () => {
   }) => {
     await loginAsPartner();
     await expect(page).toHaveURL(/\/for-you$/);
-    await expect(page.getByTestId('for-her-greeting')).toHaveText('Hi Asha.');
+    await expect(page.getByRole('heading', { name: /Hi Asha\./ })).toBeVisible();
     await expect(page.getByTestId('profile-card')).toHaveCount(0);
   });
 
@@ -23,7 +23,7 @@ test.describe('For Her: access and light mode', () => {
     await loginAsAdmin();
     await expect(page).toHaveURL(/\/$/);
     await page.goto('/for-you');
-    await expect(page.getByTestId('for-her-greeting')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Hi Asha\./ })).toBeVisible();
   });
 
   test('stays light even when the device and the stored preference are dark', async ({
@@ -33,7 +33,7 @@ test.describe('For Her: access and light mode', () => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.addInitScript(() => localStorage.setItem('theme-preference', 'dark'));
     await loginAsPartner();
-    await expect(page.getByTestId('for-her-greeting')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Hi Asha\./ })).toBeVisible();
     await expect(page.locator('html')).not.toHaveClass(/dark/);
     expect(await page.evaluate(() => localStorage.getItem('theme-preference'))).toBe('dark');
   });

@@ -33,6 +33,104 @@ final class SystemMetrics: @unchecked Sendable {
         return min(100, max(0, busy / total * 100))
     }
 
+    // MARK: Per-core CPU
+
+    private var previousCoreTicks: [[UInt32]]?
+
+    /// Usage (0...100) of each logical core since the previous call. Empty on the first call.
+    func perCoreUsage() -> [Double] {
+        var cpuCount: natural_t = 0
+        var info: processor_info_array_t?
+        var infoCount: mach_msg_type_number_t = 0
+        guard host_processor_info(mach_host_self(), PROCESSOR_CPU_LOAD_INFO, &cpuCount, &info, &infoCount) == KERN_SUCCESS,
+              let info
+        else { return [] }
+        defer {
+            vm_deallocate(mach_task_self_, vm_address_t(bitPattern: info),
+                          vm_size_t(infoCount) * vm_size_t(MemoryLayout<integer_t>.stride))
+        }
+
+        let states = Int(CPU_STATE_MAX)
+        var current: [[UInt32]] = []
+        for core in 0..<Int(cpuCount) {
+            let base = core * states
+            current.append((0..<states).map { UInt32(bitPattern: info[base + $0]) })
+        }
+        defer { previousCoreTicks = current }
+
+        guard let previous = previousCoreTicks, previous.count == current.count else { return [] }
+        return zip(current, previous).map { now, before in
+            func delta(_ state: Int32) -> Double { Double(now[Int(state)] &- before[Int(state)]) }
+            let busy = delta(CPU_STATE_USER) + delta(CPU_STATE_SYSTEM) + delta(CPU_STATE_NICE)
+            let total = busy + delta(CPU_STATE_IDLE)
+            return total > 0 ? min(100, busy / total * 100) : 0
+        }
+    }
+
+    /// Chip name and performance / efficiency core counts (static, read once).
+    static func cpuInfo() -> CPUInfo {
+        func string(_ name: String) -> String? {
+            var size = 0
+            guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return nil }
+            var buffer = [CChar](repeating: 0, count: size)
+            guard sysctlbyname(name, &buffer, &size, nil, 0) == 0 else { return nil }
+            return String(cString: buffer)
+        }
+        func int(_ name: String) -> Int? {
+            var value: Int32 = 0
+            var size = MemoryLayout<Int32>.size
+            return sysctlbyname(name, &value, &size, nil, 0) == 0 ? Int(value) : nil
+        }
+        let chip = string("machdep.cpu.brand_string") ?? "CPU"
+        let performance = int("hw.perflevel0.logicalcpu")
+        let efficiency = int("hw.perflevel1.logicalcpu") ?? 0
+        let total = int("hw.logicalcpu") ?? ProcessInfo.processInfo.processorCount
+        return CPUInfo(chip: chip, performanceCores: performance ?? total, efficiencyCores: performance == nil ? 0 : efficiency)
+    }
+
+    // MARK: GPU
+
+    /// GPU utilization from the IOKit accelerator's performance statistics (no sudo needed).
+    func gpu() -> GPUStats? {
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &iterator) == KERN_SUCCESS
+        else { return nil }
+        defer { IOObjectRelease(iterator) }
+
+        var best: GPUStats?
+        var service = IOIteratorNext(iterator)
+        while service != 0 {
+            defer { IOObjectRelease(service); service = IOIteratorNext(iterator) }
+
+            var props: Unmanaged<CFMutableDictionary>?
+            guard IORegistryEntryCreateCFProperties(service, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS,
+                  let dict = props?.takeRetainedValue() as? [String: Any],
+                  let perf = dict["PerformanceStatistics"] as? [String: Any]
+            else { continue }
+
+            func number(_ key: String) -> Double? { (perf[key] as? NSNumber)?.doubleValue }
+            guard let device = number("Device Utilization %") else { continue }
+
+            var name = "GPU"
+            if let model = dict["model"] as? String {
+                name = model
+            } else if let data = dict["model"] as? Data, let text = String(data: data, encoding: .utf8) {
+                name = text.trimmingCharacters(in: .controlCharacters)
+            }
+            let stats = GPUStats(
+                name: name,
+                cores: (dict["gpu-core-count"] as? NSNumber)?.intValue,
+                utilization: min(100, device),
+                renderer: number("Renderer Utilization %"),
+                tiler: number("Tiler Utilization %"),
+                memoryInUse: number("In use system memory").map { UInt64($0) }
+            )
+            // Prefer the busiest accelerator if a Mac has several GPUs.
+            if best == nil || stats.utilization > best!.utilization { best = stats }
+        }
+        return best
+    }
+
     // MARK: Memory
 
     func memory() -> MemoryStats {

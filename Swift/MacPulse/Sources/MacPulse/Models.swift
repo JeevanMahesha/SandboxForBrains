@@ -44,6 +44,39 @@ struct BatteryStats {
     var cycleCount: Int?
 }
 
+/// Static processor layout, read once.
+struct CPUInfo {
+    var chip: String
+    var performanceCores: Int
+    var efficiencyCores: Int
+
+    var totalCores: Int { performanceCores + efficiencyCores }
+
+    var summary: String {
+        efficiencyCores > 0
+            ? "\(chip) · \(performanceCores)P + \(efficiencyCores)E cores"
+            : "\(chip) · \(totalCores) cores"
+    }
+
+    /// Apple Silicon lists efficiency cores first, then performance cores.
+    func isPerformanceCore(_ index: Int) -> Bool {
+        efficiencyCores == 0 || index >= efficiencyCores
+    }
+}
+
+struct GPUStats {
+    var name: String
+    var cores: Int?
+    var utilization: Double    // 0...100, overall device
+    var renderer: Double?
+    var tiler: Double?
+    var memoryInUse: UInt64?
+
+    var summary: String {
+        cores.map { "\(name) · \($0) cores" } ?? name
+    }
+}
+
 struct NetworkRate {
     var downBytesPerSec: Double
     var upBytesPerSec: Double
@@ -73,6 +106,8 @@ struct Snapshot {
     var thermal: ProcessInfo.ThermalState
     var groups: [ProcGroup]
     var network: NetworkRate? = nil
+    var coreUsage: [Double] = []
+    var gpu: GPUStats? = nil
 
     var topMemory: ProcGroup? { groups.max { $0.memBytes < $1.memBytes } }
     var topCPU: ProcGroup? { groups.max { $0.cpuPercent < $1.cpuPercent } }
@@ -84,6 +119,7 @@ struct HistoryPoint: Identifiable {
     var cpu: Double
     var memory: Double
     var down: Double = 0   // Mbps
+    var gpu: Double = 0    // percent
 }
 
 /// "12.3 Mbps", "850 Kbps" or "0 bps" for a rate given in megabits per second.

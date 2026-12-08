@@ -14,6 +14,7 @@ final class Monitor: ObservableObject {
     let speedTest = SpeedTest()
 
     /// Sampling interval: fast while the popover is open, slow in the background.
+    let cpuInfo = SystemMetrics.cpuInfo()
     var popoverOpen = false
 
     private let metrics = SystemMetrics()
@@ -63,13 +64,15 @@ final class Monitor: ObservableObject {
                 battery: metrics.battery(),
                 thermal: ProcessInfo.processInfo.thermalState,
                 groups: processes.sample(),
-                network: network.rate()
+                network: network.rate(),
+                coreUsage: metrics.perCoreUsage(),
+                gpu: metrics.gpu()
             )
         }.value
 
         snapshot = snap
         history.append(HistoryPoint(date: snap.date, cpu: snap.cpu, memory: snap.memory.usedFraction * 100,
-                                    down: snap.network?.downMbps ?? 0))
+                                    down: snap.network?.downMbps ?? 0, gpu: snap.gpu?.utilization ?? 0))
         let cutoff = snap.date.addingTimeInterval(-historyWindow)
         history.removeAll { $0.date < cutoff }
         alerts.process(snap)

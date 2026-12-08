@@ -10,6 +10,10 @@ fanless MacBook Air push it into swap and it freezes.
 - **Menu bar:** `CPU 23%  RAM 71%` plus a dot colored by memory pressure (green / yellow / red).
 - **Popover:** CPU and memory sparklines (last 5 min), memory breakdown (app / wired / compressed),
   swap, storage, battery (state, time left, health), thermal warning.
+- **Network:** live download / upload speed with a 5 minute sparkline (read from interface counters,
+  so it costs nothing and sends no traffic), plus a **Run speed test** button that uses Apple's built-in
+  `networkQuality` tool to measure download, upload, latency and responsiveness. The test saturates the
+  link for up to 20 s and transfers 100+ MB, so it only runs when you click it.
 - **Top 5 apps** by Memory (default) or CPU. Child and helper processes are grouped under the app that
   owns them, so 40 Edge helpers show as one row. Each row has **Quit** (graceful) / **Force Quit**, with a confirmation.
 - **Native notifications** (10 min cooldown per rule), each naming the top offender:
@@ -47,6 +51,8 @@ First launch: right-click the app, then Open, and allow notifications when asked
 |---|---|
 | `Sources/MacPulse/SystemMetrics.swift` | CPU, memory, swap, pressure, storage, battery via Mach / sysctl / IOKit |
 | `Sources/MacPulse/ProcessSampler.swift` | libproc sampling and app grouping |
+| `Sources/MacPulse/NetworkMetrics.swift` | live up/down throughput from `getifaddrs` byte counters |
+| `Sources/MacPulse/SpeedTest.swift` | on-demand speed test via `/usr/bin/networkQuality -c` and JSON parsing |
 | `Sources/MacPulse/Alerts.swift` | pure alert rules plus notification delivery |
 | `Sources/MacPulse/Monitor.swift` | sampling loop, history, launch-at-login |
 | `Sources/MacPulse/ContentView.swift` | popover UI |

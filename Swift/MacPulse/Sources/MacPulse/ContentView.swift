@@ -11,6 +11,7 @@ struct ContentView: View {
             if let s = monitor.snapshot {
                 cpuCard(s)
                 memoryCard(s)
+                networkCard(s)
                 HStack(alignment: .top, spacing: 12) {
                     storageCard(s)
                     batteryCard(s)
@@ -84,6 +85,14 @@ struct ContentView: View {
             Text("App \(formatBytes(m.app))  ·  Wired \(formatBytes(m.wired))  ·  Compressed \(formatBytes(m.compressed))")
                 .font(.caption2).foregroundStyle(.secondary)
             Sparkline(points: monitor.history, keyPath: \.memory, color: .purple)
+        }
+    }
+
+    private func networkCard(_ s: Snapshot) -> some View {
+        let down = s.network.map { formatMbps($0.downMbps) } ?? "—"
+        let up = s.network.map { formatMbps($0.upMbps) } ?? "—"
+        return Card(title: "Network", value: "↓ \(down)  ↑ \(up)") {
+            Sparkline(points: monitor.history, keyPath: \.down, color: .teal, domain: nil)
         }
     }
 
@@ -199,15 +208,18 @@ struct Sparkline: View {
     let points: [HistoryPoint]
     let keyPath: KeyPath<HistoryPoint, Double>
     let color: Color
+    /// Fixed y range (percentages use 0...100); nil auto-scales from zero (network speed).
+    var domain: ClosedRange<Double>? = 0...100
 
     var body: some View {
+        let top = domain?.upperBound ?? max(1, (points.map { $0[keyPath: keyPath] }.max() ?? 1) * 1.1)
         Chart(points) { p in
             AreaMark(x: .value("t", p.date), y: .value("v", p[keyPath: keyPath]))
                 .foregroundStyle(color.opacity(0.15))
             LineMark(x: .value("t", p.date), y: .value("v", p[keyPath: keyPath]))
                 .foregroundStyle(color)
         }
-        .chartYScale(domain: 0...100)
+        .chartYScale(domain: (domain?.lowerBound ?? 0)...top)
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
         .frame(height: 34)

@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var monitor: Monitor
+    @AppStorage("compactMenuBar") private var compactMenuBar = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -56,6 +57,9 @@ struct ContentView: View {
                 Button("Quit MacPulse") { NSApp.terminate(nil) }
                     .controlSize(.small)
             }
+            Toggle("Compact menu bar item (CPU·RAM%)", isOn: $compactMenuBar)
+                .toggleStyle(.switch)
+                .controlSize(.small)
             if let error = monitor.launchError {
                 Text(error).font(.caption2).foregroundStyle(.secondary)
             }

@@ -19,12 +19,15 @@ struct MacPulseApp: App {
 /// Menu bar item: a colored status dot (by memory pressure) plus live CPU and RAM %.
 struct StatusLabel: View {
     @ObservedObject var monitor: Monitor
+    /// Compact by default: a crowded menu bar (or the notch) hides items that don't fit,
+    /// and the widest, newest item is the first to go.
+    @AppStorage("compactMenuBar") private var compact = true
 
     var body: some View {
         // Text adopts the menu bar's own tint (light/dark); only the dot is a fixed-color image.
         HStack(spacing: 4) {
             Image(nsImage: StatusIcon.dot(color: StatusIcon.color(for: monitor.snapshot?.memory.pressure)))
-            Text(StatusIcon.text(for: monitor.snapshot))
+            Text(StatusIcon.text(for: monitor.snapshot, compact: compact))
                 .monospacedDigit()
         }
     }
@@ -39,9 +42,11 @@ enum StatusIcon {
         }
     }
 
-    static func text(for snapshot: Snapshot?) -> String {
-        guard let s = snapshot else { return "MacPulse" }
-        return "CPU \(Int(s.cpu.rounded()))%  RAM \(Int((s.memory.usedFraction * 100).rounded()))%"
+    static func text(for snapshot: Snapshot?, compact: Bool = true) -> String {
+        guard let s = snapshot else { return compact ? "…" : "MacPulse" }
+        let cpu = Int(s.cpu.rounded())
+        let ram = Int((s.memory.usedFraction * 100).rounded())
+        return compact ? "\(cpu)·\(ram)%" : "CPU \(cpu)%  RAM \(ram)%"
     }
 
     /// A small filled circle that keeps its color in the menu bar (not a template image).

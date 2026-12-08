@@ -44,6 +44,14 @@ struct BatteryStats {
     var cycleCount: Int?
 }
 
+struct NetworkRate {
+    var downBytesPerSec: Double
+    var upBytesPerSec: Double
+
+    var downMbps: Double { downBytesPerSec * 8 / 1_000_000 }
+    var upMbps: Double { upBytesPerSec * 8 / 1_000_000 }
+}
+
 struct ProcGroup: Identifiable {
     var id: String
     var name: String
@@ -64,6 +72,7 @@ struct Snapshot {
     var battery: BatteryStats?
     var thermal: ProcessInfo.ThermalState
     var groups: [ProcGroup]
+    var network: NetworkRate? = nil
 
     var topMemory: ProcGroup? { groups.max { $0.memBytes < $1.memBytes } }
     var topCPU: ProcGroup? { groups.max { $0.cpuPercent < $1.cpuPercent } }
@@ -74,6 +83,16 @@ struct HistoryPoint: Identifiable {
     var date: Date
     var cpu: Double
     var memory: Double
+    var down: Double = 0   // Mbps
+}
+
+/// "12.3 Mbps", "850 Kbps" or "0 bps" for a rate given in megabits per second.
+func formatMbps(_ mbps: Double) -> String {
+    if mbps >= 100 { return String(format: "%.0f Mbps", mbps) }
+    if mbps >= 1 { return String(format: "%.1f Mbps", mbps) }
+    let kbps = mbps * 1000
+    if kbps >= 1 { return String(format: "%.0f Kbps", kbps) }
+    return "0 bps"
 }
 
 func formatBytes(_ bytes: UInt64) -> String {

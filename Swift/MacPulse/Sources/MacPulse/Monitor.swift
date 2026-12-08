@@ -16,6 +16,7 @@ final class Monitor: ObservableObject {
 
     private let metrics = SystemMetrics()
     private let processes = ProcessSampler()
+    private let network = NetworkMetrics()
     private let alerts = AlertEngine()
     private let fastInterval: TimeInterval = 2
     private let slowInterval: TimeInterval = 5
@@ -50,7 +51,7 @@ final class Monitor: ObservableObject {
     }
 
     private func tick() async {
-        let metrics = metrics, processes = processes
+        let metrics = metrics, processes = processes, network = network
         let snap = await Task.detached(priority: .utility) { () -> Snapshot in
             Snapshot(
                 date: Date(),
@@ -59,12 +60,14 @@ final class Monitor: ObservableObject {
                 storage: metrics.storage(),
                 battery: metrics.battery(),
                 thermal: ProcessInfo.processInfo.thermalState,
-                groups: processes.sample()
+                groups: processes.sample(),
+                network: network.rate()
             )
         }.value
 
         snapshot = snap
-        history.append(HistoryPoint(date: snap.date, cpu: snap.cpu, memory: snap.memory.usedFraction * 100))
+        history.append(HistoryPoint(date: snap.date, cpu: snap.cpu, memory: snap.memory.usedFraction * 100,
+                                    down: snap.network?.downMbps ?? 0))
         let cutoff = snap.date.addingTimeInterval(-historyWindow)
         history.removeAll { $0.date < cutoff }
         alerts.process(snap)

@@ -11,6 +11,8 @@ final class Monitor: ObservableObject {
     @Published private(set) var launchAtLogin = false
     @Published var launchError: String?
 
+    let speedTest = SpeedTest()
+
     /// Sampling interval: fast while the popover is open, slow in the background.
     var popoverOpen = false
 

@@ -93,6 +93,7 @@ struct ContentView: View {
         let up = s.network.map { formatMbps($0.upMbps) } ?? "—"
         return Card(title: "Network", value: "↓ \(down)  ↑ \(up)") {
             Sparkline(points: monitor.history, keyPath: \.down, color: .teal, domain: nil)
+            SpeedTestSection(test: monitor.speedTest)
         }
     }
 
@@ -188,6 +189,43 @@ struct Meter: View {
             }
         }
         .frame(height: 6)
+    }
+}
+
+/// Button plus last result for the on-demand speed test.
+struct SpeedTestSection: View {
+    @ObservedObject var test: SpeedTest
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Button(test.isRunning ? "Testing…" : "Run speed test") { test.start() }
+                    .controlSize(.small)
+                    .disabled(test.isRunning)
+                if test.isRunning { ProgressView().controlSize(.small) }
+                Spacer()
+                Text("~20 s · uses 100+ MB")
+                    .font(.caption2).foregroundStyle(.tertiary)
+            }
+            switch test.state {
+            case .idle, .running:
+                EmptyView()
+            case .done(let r):
+                Text("↓ \(formatMbps(r.downMbps))  ↑ \(formatMbps(r.upMbps))")
+                    .font(.subheadline.monospacedDigit().bold())
+                Text(detail(r)).font(.caption2).foregroundStyle(.secondary)
+            case .failed(let message):
+                Text(message).font(.caption).foregroundStyle(.red)
+            }
+        }
+    }
+
+    private func detail(_ r: SpeedResult) -> String {
+        var parts: [String] = []
+        if let ms = r.latencyMs { parts.append("Latency \(Int(ms.rounded())) ms") }
+        if let label = r.responsivenessLabel { parts.append("Responsiveness \(label)") }
+        parts.append(r.date.formatted(date: .omitted, time: .shortened))
+        return parts.joined(separator: " · ")
     }
 }
 

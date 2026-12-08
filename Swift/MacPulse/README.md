@@ -57,6 +57,7 @@ First launch: right-click the app, then Open, and allow notifications when asked
 | `Sources/MacPulse/Monitor.swift` | sampling loop, history, launch-at-login |
 | `Sources/MacPulse/ContentView.swift` | popover UI |
 | `Sources/MacPulse/QuitActions.swift` | Quit / Force Quit with protected-app list |
+| `Scripts/make-icon.swift` | regenerates `Resources/AppIcon.icns` (`swift Scripts/make-icon.swift`) |
 
 ## Tests
 

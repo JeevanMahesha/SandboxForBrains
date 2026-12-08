@@ -88,3 +88,53 @@ final class AlertRuleTests: XCTestCase {
         XCTAssertTrue(rules.evaluate(snapshot(battery: 10, onAC: true)).isEmpty)
     }
 }
+
+final class SpeedTestParsingTests: XCTestCase {
+    private func data(_ json: String) -> Data { Data(json.utf8) }
+
+    func test_parsesThroughputToMbps() {
+        let json = #"{"dl_throughput": 71639424, "ul_throughput": 52989304, "base_rtt": 80.7, "responsiveness": 223.3}"#
+        let r = try? SpeedTest.parse(data(json))
+        XCTAssertTrue(r != nil)
+        XCTAssertTrue(abs((r?.downMbps ?? 0) - 71.639424) < 0.0001)
+        XCTAssertTrue(abs((r?.upMbps ?? 0) - 52.989304) < 0.0001)
+        XCTAssertTrue(r?.latencyMs == 80.7)
+        XCTAssertTrue(r?.responsivenessLabel == "Low")
+    }
+
+    func test_optionalFieldsMayBeMissing() {
+        let r = try? SpeedTest.parse(data(#"{"dl_throughput": 1000000, "ul_throughput": 2000000}"#))
+        XCTAssertTrue(r?.latencyMs == nil)
+        XCTAssertTrue(r?.responsivenessLabel == nil)
+    }
+
+    func test_rejectsGarbageAndMissingThroughput() {
+        XCTAssertTrue((try? SpeedTest.parse(data("not json"))) == nil)
+        XCTAssertTrue((try? SpeedTest.parse(data("{}"))) == nil)
+    }
+
+    func test_reportsToolErrors() {
+        do {
+            _ = try SpeedTest.parse(data(#"{"error_code": 6, "error_domain": "NSURLErrorDomain"}"#))
+            XCTAssertTrue(false)
+        } catch let error as SpeedTestError {
+            XCTAssertTrue(error.message.contains("NSURLErrorDomain"))
+        } catch { XCTAssertTrue(false) }
+    }
+
+    func test_responsivenessBuckets() {
+        func label(_ rpm: Double) -> String? {
+            SpeedResult(downMbps: 1, upMbps: 1, latencyMs: nil, responsivenessRPM: rpm, date: Date()).responsivenessLabel
+        }
+        XCTAssertTrue(label(100) == "Low")
+        XCTAssertTrue(label(500) == "Medium")
+        XCTAssertTrue(label(1500) == "High")
+    }
+
+    func test_formatMbps() {
+        XCTAssertTrue(formatMbps(250.4) == "250 Mbps")
+        XCTAssertTrue(formatMbps(12.34) == "12.3 Mbps")
+        XCTAssertTrue(formatMbps(0.85) == "850 Kbps")
+        XCTAssertTrue(formatMbps(0) == "0 bps")
+    }
+}

@@ -6,11 +6,37 @@ struct ContentView: View {
     @EnvironmentObject var monitor: Monitor
     @AppStorage("compactMenuBar") private var compactMenuBar = true
 
+    /// Tallest the popover may be: the visible screen height minus some breathing room.
+    private var maxHeight: CGFloat {
+        (NSScreen.main?.visibleFrame.height ?? 800) - 40
+    }
+
+    /// False renders the bare content (used for offscreen previews; ScrollView can't be snapshotted).
+    var scrollable = true
+
     var body: some View {
+        if scrollable {
+            // Scrolls only when the content is taller than the screen allows (small displays).
+            ScrollView(.vertical, showsIndicators: false) {
+                content
+                    .background(GeometryReader { proxy in
+                        Color.clear.preference(key: ContentHeightKey.self, value: proxy.size.height)
+                    })
+            }
+            // Height is kept on the Monitor: the @State macro isn't available with Command Line Tools only.
+            .onPreferenceChange(ContentHeightKey.self) { monitor.contentHeight = $0 }
+            .frame(width: 360, height: min(monitor.contentHeight, maxHeight))
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
             if let s = monitor.snapshot {
                 cpuCard(s)
+                gpuCard(s)
                 memoryCard(s)
                 networkCard(s)
                 HStack(alignment: .top, spacing: 12) {
@@ -71,8 +97,31 @@ struct ContentView: View {
     private func cpuCard(_ s: Snapshot) -> some View {
         Card(title: "CPU", value: "\(Int(s.cpu.rounded()))%") {
             Meter(fraction: s.cpu / 100, color: tint(s.cpu / 100))
+            Text(monitor.cpuInfo.summary).font(.caption2).foregroundStyle(.secondary)
+            CoreBars(usage: s.coreUsage, info: monitor.cpuInfo)
             Sparkline(points: monitor.history, keyPath: \.cpu, color: .blue)
         }
+    }
+
+    private func gpuCard(_ s: Snapshot) -> some View {
+        Card(title: "GPU", value: s.gpu.map { "\(Int($0.utilization.rounded()))%" } ?? "—") {
+            if let g = s.gpu {
+                Meter(fraction: g.utilization / 100, color: tint(g.utilization / 100))
+                Text(g.summary).font(.caption2).foregroundStyle(.secondary)
+                Text(gpuDetail(g)).font(.caption2).foregroundStyle(.secondary)
+                Sparkline(points: monitor.history, keyPath: \.gpu, color: .pink)
+            } else {
+                Text("No GPU statistics available").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func gpuDetail(_ g: GPUStats) -> String {
+        var parts: [String] = []
+        if let r = g.renderer { parts.append("Renderer \(Int(r.rounded()))%") }
+        if let t = g.tiler { parts.append("Tiler \(Int(t.rounded()))%") }
+        if let m = g.memoryInUse { parts.append("Memory \(formatBytes(m))") }
+        return parts.joined(separator: " · ")
     }
 
     private func memoryCard(_ s: Snapshot) -> some View {
@@ -161,6 +210,11 @@ struct ContentView: View {
 
 // MARK: - Components
 
+struct ContentHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 struct Card<Content: View>: View {
     let title: String
     let value: String
@@ -193,6 +247,45 @@ struct Meter: View {
             }
         }
         .frame(height: 6)
+    }
+}
+
+/// One vertical bar per logical core: efficiency cores first (teal), then performance cores (orange).
+struct CoreBars: View {
+    let usage: [Double]
+    let info: CPUInfo
+
+    var body: some View {
+        if usage.isEmpty {
+            EmptyView()
+        } else {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .bottom, spacing: 4) {
+                    ForEach(Array(usage.enumerated()), id: \.offset) { index, value in
+                        VStack(spacing: 2) {
+                            ZStack(alignment: .bottom) {
+                                RoundedRectangle(cornerRadius: 2).fill(.quaternary)
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(info.isPerformanceCore(index) ? Color.orange : Color.teal)
+                                    .frame(height: max(1, 34 * min(1, value / 100)))
+                            }
+                            .frame(height: 34)
+                            Text("\(Int(value.rounded()))")
+                                .font(.system(size: 8, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                HStack(spacing: 10) {
+                    Label("Efficiency", systemImage: "square.fill").foregroundStyle(.teal)
+                    Label("Performance", systemImage: "square.fill").foregroundStyle(.orange)
+                }
+                .font(.system(size: 9))
+                .labelStyle(.titleAndIcon)
+                .imageScale(.small)
+            }
+        }
     }
 }
 

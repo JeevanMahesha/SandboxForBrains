@@ -8,8 +8,10 @@ fanless MacBook Air push it into swap and it freezes.
 ## What it shows
 
 - **Menu bar:** `CPU 23%  RAM 71%` plus a dot colored by memory pressure (green / yellow / red).
-- **Popover:** CPU and memory sparklines (last 5 min), memory breakdown (app / wired / compressed),
-  swap, storage, battery (state, time left, health), thermal warning.
+- **Popover:** CPU card with the chip name, performance / efficiency core counts and a live bar per core;
+  GPU card (utilization, renderer / tiler load, GPU memory, core count); sparklines (last 5 min); memory
+  breakdown (app / wired / compressed), swap, storage, battery (state, time left, health), thermal warning.
+  On small screens the popover scrolls instead of running off the display.
 - **Network:** live download / upload speed with a 5 minute sparkline (read from interface counters,
   so it costs nothing and sends no traffic), plus a **Run speed test** button that uses Apple's built-in
   `networkQuality` tool to measure download, upload, latency and responsiveness. The test saturates the

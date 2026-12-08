@@ -1,0 +1,263 @@
+import AppKit
+import Charts
+import SwiftUI
+
+struct ContentView: View {
+    @EnvironmentObject var monitor: Monitor
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            if let s = monitor.snapshot {
+                cpuCard(s)
+                memoryCard(s)
+                HStack(alignment: .top, spacing: 12) {
+                    storageCard(s)
+                    batteryCard(s)
+                }
+                topAppsCard
+            } else {
+                ProgressView("Reading system stats…")
+                    .frame(maxWidth: .infinity, minHeight: 200)
+            }
+            footer
+        }
+        .padding(14)
+        .frame(width: 360)
+    }
+
+    // MARK: Header / footer
+
+    private var header: some View {
+        HStack {
+            Text("MacPulse").font(.headline)
+            Spacer()
+            if let s = monitor.snapshot, s.thermal != .nominal {
+                Label(s.thermal == .fair ? "Warm" : "Throttling",
+                      systemImage: "thermometer.high")
+                    .font(.caption.bold())
+                    .foregroundStyle(s.thermal == .fair ? .orange : .red)
+            }
+        }
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Divider()
+            HStack {
+                Toggle("Launch at login", isOn: Binding(
+                    get: { monitor.launchAtLogin },
+                    set: { monitor.setLaunchAtLogin($0) }
+                ))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                Spacer()
+                Button("Quit MacPulse") { NSApp.terminate(nil) }
+                    .controlSize(.small)
+            }
+            if let error = monitor.launchError {
+                Text(error).font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    // MARK: Cards
+
+    private func cpuCard(_ s: Snapshot) -> some View {
+        Card(title: "CPU", value: "\(Int(s.cpu.rounded()))%") {
+            Meter(fraction: s.cpu / 100, color: tint(s.cpu / 100))
+            Sparkline(points: monitor.history, keyPath: \.cpu, color: .blue)
+        }
+    }
+
+    private func memoryCard(_ s: Snapshot) -> some View {
+        let m = s.memory
+        return Card(title: "Memory", value: "\(formatBytes(m.used)) of \(formatBytes(m.total))") {
+            Meter(fraction: m.usedFraction, color: pressureColor(m.pressure))
+            HStack {
+                PressurePill(pressure: m.pressure)
+                Spacer()
+                Text("Swap \(formatBytes(m.swapUsed)) / \(formatBytes(m.swapTotal))")
+                    .font(.caption)
+                    .foregroundStyle(m.swapFraction > 0.8 ? .red : .secondary)
+            }
+            Text("App \(formatBytes(m.app))  ·  Wired \(formatBytes(m.wired))  ·  Compressed \(formatBytes(m.compressed))")
+                .font(.caption2).foregroundStyle(.secondary)
+            Sparkline(points: monitor.history, keyPath: \.memory, color: .purple)
+        }
+    }
+
+    private func storageCard(_ s: Snapshot) -> some View {
+        Card(title: "Storage", value: s.storage.map { "\(formatDisk($0.available)) free" } ?? "—") {
+            if let st = s.storage {
+                Meter(fraction: st.usedFraction, color: st.available < 15_000_000_000 ? .red : .blue)
+                Text("\(formatDisk(st.used)) of \(formatDisk(st.total))")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func batteryCard(_ s: Snapshot) -> some View {
+        Card(title: "Battery", value: s.battery.map { "\($0.percent)%" } ?? "No battery") {
+            if let b = s.battery {
+                Meter(fraction: Double(b.percent) / 100, color: b.percent <= 15 && !b.onACPower ? .red : .green)
+                Text(batteryDetail(b)).font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func batteryDetail(_ b: BatteryStats) -> String {
+        var parts: [String] = [b.isCharging ? "Charging" : (b.onACPower ? "Plugged in" : "On battery")]
+        if let m = b.minutesRemaining { parts.append("\(m / 60)h \(m % 60)m") }
+        if let h = b.healthPercent { parts.append("Health \(h)%") }
+        return parts.joined(separator: " · ")
+    }
+
+    private var topAppsCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Top 5 apps").font(.subheadline.bold())
+                Spacer()
+                Picker("", selection: $monitor.sortByMemory) {
+                    Text("Memory").tag(true)
+                    Text("CPU").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 140)
+            }
+            ForEach(monitor.topGroups) { group in
+                ProcessRow(group: group, showMemory: monitor.sortByMemory)
+            }
+        }
+        .padding(10)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func tint(_ f: Double) -> Color { f > 0.9 ? .red : (f > 0.7 ? .orange : .blue) }
+
+    private func pressureColor(_ p: MemoryPressure) -> Color {
+        switch p {
+        case .normal: return .green
+        case .warning: return .yellow
+        case .critical: return .red
+        }
+    }
+}
+
+// MARK: - Components
+
+struct Card<Content: View>: View {
+    let title: String
+    let value: String
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title).font(.subheadline.bold())
+                Spacer()
+                Text(value).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            content
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+struct Meter: View {
+    let fraction: Double
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.quaternary)
+                Capsule().fill(color).frame(width: geo.size.width * min(1, max(0, fraction)))
+            }
+        }
+        .frame(height: 6)
+    }
+}
+
+struct PressurePill: View {
+    let pressure: MemoryPressure
+
+    var body: some View {
+        let color: Color = pressure == .normal ? .green : (pressure == .warning ? .yellow : .red)
+        Text("Pressure: \(pressure.label)")
+            .font(.caption.bold())
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .background(color.opacity(0.2), in: Capsule())
+            .foregroundStyle(color)
+    }
+}
+
+struct Sparkline: View {
+    let points: [HistoryPoint]
+    let keyPath: KeyPath<HistoryPoint, Double>
+    let color: Color
+
+    var body: some View {
+        Chart(points) { p in
+            AreaMark(x: .value("t", p.date), y: .value("v", p[keyPath: keyPath]))
+                .foregroundStyle(color.opacity(0.15))
+            LineMark(x: .value("t", p.date), y: .value("v", p[keyPath: keyPath]))
+                .foregroundStyle(color)
+        }
+        .chartYScale(domain: 0...100)
+        .chartXAxis(.hidden)
+        .chartYAxis(.hidden)
+        .frame(height: 34)
+    }
+}
+
+struct ProcessRow: View {
+    let group: ProcGroup
+    let showMemory: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            icon.frame(width: 22, height: 22)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(group.name).lineLimit(1)
+                Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            Text(showMemory ? formatBytes(group.memBytes) : "\(Int(group.cpuPercent.rounded()))%")
+                .font(.body.monospacedDigit().bold())
+            Button("Quit") { QuitActions.confirmAndQuit(group) }
+                .controlSize(.small)
+                .disabled(!QuitActions.canQuit(group))
+        }
+    }
+
+    private var subtitle: String {
+        let count = group.pids.count
+        if count == 1 { return showMemory ? "\(Int(group.cpuPercent.rounded()))% CPU" : formatBytes(group.memBytes) }
+        return "\(count) processes · biggest: \(group.topChild)"
+    }
+
+    @ViewBuilder private var icon: some View {
+        if let path = group.bundlePath {
+            Image(nsImage: IconCache.icon(forPath: path))
+                .resizable()
+        } else {
+            Image(systemName: "gearshape.2").foregroundStyle(.secondary)
+        }
+    }
+}
+
+@MainActor
+enum IconCache {
+    private static var cache: [String: NSImage] = [:]
+
+    static func icon(forPath path: String) -> NSImage {
+        if let cached = cache[path] { return cached }
+        let image = NSWorkspace.shared.icon(forFile: path)
+        cache[path] = image
+        return image
+    }
+}

@@ -1,49 +1,76 @@
 import Foundation
 import UserNotifications
 
+/// Shared usage levels: bars turn orange at `warn`, red at `alert`, and `alert` is also the notification threshold.
+enum Threshold {
+    static let warn = 70.0
+    static let alert = 85.0
+    /// A metric must fall below this before it can alert again (hysteresis, avoids flapping around 85%).
+    static let rearm = 80.0
+}
+
 struct PulseAlert: Equatable {
     var id: String
     var title: String
     var body: String
 }
 
-/// Pure rule evaluation (state: only the "CPU high since" timestamp), so it is unit-testable.
+/// Pure rule evaluation, so it is unit-testable. State is only the per-metric "high since / already fired" tracking.
+///
+/// CPU, GPU, memory, swap, storage and battery use one 85% rule:
+/// - the metric must stay at or above 85% for `sustained` seconds (storage and battery react immediately),
+/// - it alerts once per crossing, and only re-arms after dropping below 80%,
+/// - storage, which can stay full for days, repeats as a reminder every 24 hours.
+/// Memory pressure (critical) and thermal state (serious or critical) are separate signals and stay as they were.
 struct AlertRules {
-    var cpuThreshold = 90.0
-    var cpuSustained: TimeInterval = 30
-    var swapFraction = 0.8
+    var thresholdPercent = Threshold.alert
+    var rearmPercent = Threshold.rearm
+    var sustained: TimeInterval = 30
     var swapMinBytes: UInt64 = 2 << 30
-    var diskMinFree: UInt64 = 10_000_000_000
-    var batteryPercent = 15
+    var storageReminder: TimeInterval = 24 * 3600
 
-    private var cpuHighSince: Date?
+    private struct Track {
+        var highSince: Date?
+        var fired = false
+        var lastFired: Date?
+    }
+    private var tracks: [String: Track] = [:]
+
+    /// True when `id` should alert now for the given usage percentage.
+    private mutating func crossing(_ id: String, value: Double, now: Date,
+                                   sustained: TimeInterval, remindEvery: TimeInterval? = nil) -> Bool {
+        var t = tracks[id] ?? Track()
+        defer { tracks[id] = t }
+
+        if value < rearmPercent {          // recovered: forget everything, ready to alert again
+            t = Track()
+            return false
+        }
+        if value >= thresholdPercent, t.highSince == nil { t.highSince = now }
+        // Between rearm and threshold (80...85) state is kept, so brief dips don't reset the timer or re-arm.
+
+        guard let since = t.highSince, now.timeIntervalSince(since) >= sustained else { return false }
+        if !t.fired {
+            t.fired = true
+            t.lastFired = now
+            return true
+        }
+        if let every = remindEvery, let last = t.lastFired, now.timeIntervalSince(last) >= every {
+            t.lastFired = now
+            return true
+        }
+        return false
+    }
 
     mutating func evaluate(_ s: Snapshot) -> [PulseAlert] {
         var alerts: [PulseAlert] = []
+        let pct = { (v: Double) in Int(v.rounded()) }
         let memHog = s.topMemory.map { "\($0.name) is using \(formatBytes($0.memBytes))." } ?? ""
+        let secs = Int(sustained)
 
         if s.memory.pressure == .critical {
             alerts.append(PulseAlert(id: "memory-pressure", title: "Memory pressure is critical",
                                      body: "Your Mac may freeze. \(memHog)"))
-        }
-
-        if s.memory.swapTotal > 0,
-           s.memory.swapFraction >= swapFraction,
-           s.memory.swapUsed >= swapMinBytes
-        {
-            alerts.append(PulseAlert(id: "swap", title: "Swap is nearly full",
-                                     body: "\(formatBytes(s.memory.swapUsed)) of \(formatBytes(s.memory.swapTotal)) swap used. \(memHog)"))
-        }
-
-        if s.cpu >= cpuThreshold {
-            if cpuHighSince == nil { cpuHighSince = s.date }
-            if let since = cpuHighSince, s.date.timeIntervalSince(since) >= cpuSustained {
-                let hog = s.topCPU.map { "\($0.name) is using \(Int($0.cpuPercent))% of a core." } ?? ""
-                alerts.append(PulseAlert(id: "cpu", title: "CPU has been maxed out",
-                                         body: "Over \(Int(cpuThreshold))% for \(Int(cpuSustained))s. \(hog)"))
-            }
-        } else {
-            cpuHighSince = nil
         }
 
         if s.thermal == .serious || s.thermal == .critical {
@@ -51,14 +78,45 @@ struct AlertRules {
                                      body: "macOS is throttling performance. \(s.topCPU.map { "\($0.name) is the busiest app." } ?? "")"))
         }
 
-        if let storage = s.storage, storage.available < diskMinFree {
-            alerts.append(PulseAlert(id: "disk", title: "Low disk space",
-                                     body: "Only \(formatDisk(storage.available)) free. Swap needs room to grow."))
+        if crossing("cpu", value: s.cpu, now: s.date, sustained: sustained) {
+            let hog = s.topCPU.map { "\($0.name) is the busiest app (\(pct($0.cpuPercent))% of a core)." } ?? ""
+            alerts.append(PulseAlert(id: "cpu", title: "CPU is at \(pct(s.cpu))%",
+                                     body: "Above \(pct(thresholdPercent))% for \(secs) s. \(hog)"))
         }
 
-        if let battery = s.battery, !battery.onACPower, battery.percent <= batteryPercent {
-            alerts.append(PulseAlert(id: "battery", title: "Battery low",
-                                     body: "\(battery.percent)% remaining. Plug in your charger."))
+        if let gpu = s.gpu, crossing("gpu", value: gpu.utilization, now: s.date, sustained: sustained) {
+            alerts.append(PulseAlert(id: "gpu", title: "GPU is at \(pct(gpu.utilization))%",
+                                     body: "Above \(pct(thresholdPercent))% for \(secs) s."))
+        }
+
+        let memPercent = s.memory.usedFraction * 100
+        if crossing("memory", value: memPercent, now: s.date, sustained: sustained) {
+            alerts.append(PulseAlert(id: "memory", title: "Memory is at \(pct(memPercent))%",
+                                     body: "\(formatBytes(s.memory.used)) of \(formatBytes(s.memory.total)) in use. \(memHog)"))
+        }
+
+        // Swap only counts once it is big enough to matter, so a tiny swap file can't trigger it.
+        let swapPercent = s.memory.swapUsed >= swapMinBytes ? s.memory.swapFraction * 100 : 0
+        if crossing("swap", value: swapPercent, now: s.date, sustained: 0) {
+            alerts.append(PulseAlert(id: "swap", title: "Swap is \(pct(swapPercent))% full",
+                                     body: "\(formatBytes(s.memory.swapUsed)) of \(formatBytes(s.memory.swapTotal)) swap used. \(memHog)"))
+        }
+
+        if let storage = s.storage {
+            let used = storage.usedFraction * 100
+            if crossing("storage", value: used, now: s.date, sustained: 0, remindEvery: storageReminder) {
+                alerts.append(PulseAlert(id: "storage", title: "Storage is \(pct(used))% full",
+                                         body: "Only \(formatDisk(storage.available)) free. Swap needs room to grow."))
+            }
+        }
+
+        if let battery = s.battery {
+            // "85%" for a battery means 85% drained (15% left); plugged in never counts.
+            let drained = battery.onACPower ? 0 : Double(100 - battery.percent)
+            if crossing("battery", value: drained, now: s.date, sustained: 0) {
+                alerts.append(PulseAlert(id: "battery", title: "Battery is at \(battery.percent)%",
+                                         body: "Plug in your charger."))
+            }
         }
         return alerts
     }
@@ -91,7 +149,8 @@ final class AlertEngine: NSObject, UNUserNotificationCenterDelegate, @unchecked 
 
     private func deliver(_ alert: PulseAlert) {
         guard canNotify else {
-            print("[alert] \(alert.title): \(alert.body)")
+            // Not running as an .app (e.g. `swift run`): notifications need a bundle, so log to stderr instead.
+            fputs("[alert] \(alert.title): \(alert.body)\n", stderr)
             return
         }
         let content = UNMutableNotificationContent()

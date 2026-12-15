@@ -36,23 +36,30 @@ final class GroupingTests: XCTestCase {
 }
 
 final class AlertRuleTests: XCTestCase {
-    private func snapshot(cpu: Double = 10, pressure: MemoryPressure = .normal,
+    private func snapshot(cpu: Double = 10, gpu: Double? = nil, memUsedPercent: Double = 50,
+                          pressure: MemoryPressure = .normal,
                           swapUsed: UInt64 = 0, swapTotal: UInt64 = 0,
-                          free: UInt64 = 100_000_000_000, battery: Int = 80, onAC: Bool = false,
+                          storageUsedPercent: Double = 50, batteryPercent: Int = 80, onAC: Bool = false,
                           at date: Date = Date()) -> Snapshot {
         var mem = MemoryStats()
         mem.total = 16 << 30
+        mem.used = UInt64(Double(mem.total) * memUsedPercent / 100)
         mem.pressure = pressure
         mem.swapUsed = swapUsed
         mem.swapTotal = swapTotal
+        let total: UInt64 = 200_000_000_000
+        let available = UInt64(Double(total) * (1 - storageUsedPercent / 100))
         let group = ProcGroup(id: "x", name: "Hog", bundlePath: nil, pids: [1], memBytes: 5 << 30, cpuPercent: 150, topChild: "hog")
         return Snapshot(
             date: date, cpu: cpu, memory: mem,
-            storage: StorageStats(total: 200_000_000_000, available: free),
-            battery: BatteryStats(percent: battery, isCharging: false, onACPower: onAC, minutesRemaining: nil, healthPercent: nil, cycleCount: nil),
-            thermal: .nominal, groups: [group]
+            storage: StorageStats(total: total, available: available),
+            battery: BatteryStats(percent: batteryPercent, isCharging: false, onACPower: onAC, minutesRemaining: nil, healthPercent: nil, cycleCount: nil),
+            thermal: .nominal, groups: [group],
+            gpu: gpu.map { GPUStats(name: "GPU", cores: 8, utilization: $0, renderer: nil, tiler: nil, memoryInUse: nil) }
         )
     }
+
+    private func ids(_ alerts: [PulseAlert]) -> Set<String> { Set(alerts.map(\.id)) }
 
     func test_quietWhenHealthy() {
         var rules = AlertRules()
@@ -66,26 +73,82 @@ final class AlertRuleTests: XCTestCase {
         XCTAssertTrue(alerts.first?.body.contains("Hog") == true)
     }
 
-    func test_swapNeedsBothFractionAndSize() {
-        var rules = AlertRules()
-        XCTAssertTrue(rules.evaluate(snapshot(swapUsed: 900 << 20, swapTotal: 1 << 30)).isEmpty) // tiny swap
-        XCTAssertTrue(rules.evaluate(snapshot(swapUsed: 8 << 30, swapTotal: 9 << 30)).contains { $0.id == "swap" })
-    }
-
-    func test_cpuMustBeSustained() {
+    func test_cpuMustBeSustainedThenFiresOnce() {
         var rules = AlertRules()
         let t0 = Date()
-        XCTAssertTrue(rules.evaluate(snapshot(cpu: 95, at: t0)).isEmpty)
-        XCTAssertTrue(rules.evaluate(snapshot(cpu: 95, at: t0.addingTimeInterval(31))).contains { $0.id == "cpu" })
-        XCTAssertTrue(rules.evaluate(snapshot(cpu: 10, at: t0.addingTimeInterval(40))).isEmpty)
-        XCTAssertTrue(rules.evaluate(snapshot(cpu: 95, at: t0.addingTimeInterval(41))).isEmpty) // timer restarted
+        XCTAssertTrue(rules.evaluate(snapshot(cpu: 90, at: t0)).isEmpty)                                       // just crossed
+        XCTAssertTrue(ids(rules.evaluate(snapshot(cpu: 90, at: t0.addingTimeInterval(31)))) == ["cpu"])        // sustained 30 s
+        XCTAssertTrue(rules.evaluate(snapshot(cpu: 95, at: t0.addingTimeInterval(60))).isEmpty)                // no repeat while high
     }
 
-    func test_lowDiskAndBattery() {
+    func test_belowThresholdNeverFires() {
         var rules = AlertRules()
-        let ids = Set(rules.evaluate(snapshot(free: 5_000_000_000, battery: 10)).map(\.id))
-        XCTAssertTrue(ids == ["disk", "battery"])
-        XCTAssertTrue(rules.evaluate(snapshot(battery: 10, onAC: true)).isEmpty)
+        let t0 = Date()
+        XCTAssertTrue(rules.evaluate(snapshot(cpu: 84, at: t0)).isEmpty)
+        XCTAssertTrue(rules.evaluate(snapshot(cpu: 84, at: t0.addingTimeInterval(120))).isEmpty)
+    }
+
+    func test_rearmsOnlyBelowEighty() {
+        var rules = AlertRules()
+        let t0 = Date()
+        _ = rules.evaluate(snapshot(cpu: 90, at: t0))
+        XCTAssertTrue(ids(rules.evaluate(snapshot(cpu: 90, at: t0.addingTimeInterval(31)))) == ["cpu"])
+        // Dips into the 80-85 band: still armed-off, no new alert when it rises again.
+        _ = rules.evaluate(snapshot(cpu: 82, at: t0.addingTimeInterval(40)))
+        XCTAssertTrue(rules.evaluate(snapshot(cpu: 90, at: t0.addingTimeInterval(100))).isEmpty)
+        // Recovers below 80, then a fresh sustained crossing alerts again.
+        _ = rules.evaluate(snapshot(cpu: 50, at: t0.addingTimeInterval(110)))
+        _ = rules.evaluate(snapshot(cpu: 90, at: t0.addingTimeInterval(120)))
+        XCTAssertTrue(ids(rules.evaluate(snapshot(cpu: 90, at: t0.addingTimeInterval(151)))) == ["cpu"])
+    }
+
+    func test_dipIntoBandKeepsSustainTimer() {
+        var rules = AlertRules()
+        let t0 = Date()
+        _ = rules.evaluate(snapshot(cpu: 90, at: t0))
+        _ = rules.evaluate(snapshot(cpu: 82, at: t0.addingTimeInterval(15)))      // 80-85 band: timer not reset
+        XCTAssertTrue(ids(rules.evaluate(snapshot(cpu: 86, at: t0.addingTimeInterval(31)))) == ["cpu"])
+    }
+
+    func test_gpuAndMemoryUseTheSameRule() {
+        var rules = AlertRules()
+        let t0 = Date()
+        _ = rules.evaluate(snapshot(gpu: 90, memUsedPercent: 90, at: t0))
+        let alerts = rules.evaluate(snapshot(gpu: 90, memUsedPercent: 90, at: t0.addingTimeInterval(31)))
+        XCTAssertTrue(ids(alerts) == ["gpu", "memory"])
+        XCTAssertTrue(alerts.first { $0.id == "memory" }?.body.contains("Hog") == true)
+        XCTAssertTrue(rules.evaluate(snapshot(gpu: nil)).isEmpty)                  // no GPU stats: nothing to alert
+    }
+
+    func test_swapNeedsBothPercentAndSizeAndFiresImmediately() {
+        var rules = AlertRules()
+        XCTAssertTrue(rules.evaluate(snapshot(swapUsed: 900 << 20, swapTotal: 1 << 30)).isEmpty)          // 88% but tiny
+        XCTAssertTrue(ids(rules.evaluate(snapshot(swapUsed: 8 << 30, swapTotal: 9 << 30))) == ["swap"])   // 89% and 8 GB
+    }
+
+    func test_storageFiresImmediatelyThenRemindsDaily() {
+        var rules = AlertRules()
+        let t0 = Date()
+        XCTAssertTrue(ids(rules.evaluate(snapshot(storageUsedPercent: 93, at: t0))) == ["storage"])
+        XCTAssertTrue(rules.evaluate(snapshot(storageUsedPercent: 93, at: t0.addingTimeInterval(3600))).isEmpty)
+        XCTAssertTrue(ids(rules.evaluate(snapshot(storageUsedPercent: 93, at: t0.addingTimeInterval(24 * 3600 + 1))))
+                      == ["storage"])
+        // Freed space below 80% re-arms it.
+        _ = rules.evaluate(snapshot(storageUsedPercent: 70, at: t0.addingTimeInterval(25 * 3600)))
+        XCTAssertTrue(ids(rules.evaluate(snapshot(storageUsedPercent: 90, at: t0.addingTimeInterval(26 * 3600)))) == ["storage"])
+    }
+
+    func test_batteryMeansEightyFivePercentDrainedAndUnplugged() {
+        var rules = AlertRules()
+        XCTAssertTrue(rules.evaluate(snapshot(batteryPercent: 20)).isEmpty)                    // 80% drained
+        XCTAssertTrue(ids(rules.evaluate(snapshot(batteryPercent: 15))) == ["battery"])        // 85% drained
+        XCTAssertTrue(rules.evaluate(snapshot(batteryPercent: 10)).isEmpty)                    // already alerted
+        var plugged = AlertRules()
+        XCTAssertTrue(plugged.evaluate(snapshot(batteryPercent: 5, onAC: true)).isEmpty)       // on AC never alerts
+    }
+
+    func test_thresholdLevelsAreOrdered() {
+        XCTAssertTrue(Threshold.warn < Threshold.alert && Threshold.rearm < Threshold.alert)
     }
 }
 

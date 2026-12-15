@@ -132,9 +132,24 @@ func formatMbps(_ mbps: Double) -> String {
 }
 
 func formatBytes(_ bytes: UInt64) -> String {
-    ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .memory)
+    format(bytes, style: .memory)
 }
 
 func formatDisk(_ bytes: UInt64) -> String {
-    ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    format(bytes, style: .file)
+}
+
+/// One formatter per style, created once (these run dozens of times per popover refresh).
+private let memoryFormatter = makeFormatter(.memory)
+private let fileFormatter = makeFormatter(.file)
+
+private func makeFormatter(_ style: ByteCountFormatter.CountStyle) -> ByteCountFormatter {
+    let formatter = ByteCountFormatter()
+    formatter.countStyle = style
+    formatter.allowsNonnumericFormatting = false   // "0 KB", not "Zero KB"
+    return formatter
+}
+
+private func format(_ bytes: UInt64, style: ByteCountFormatter.CountStyle) -> String {
+    (style == .memory ? memoryFormatter : fileFormatter).string(fromByteCount: Int64(bytes))
 }

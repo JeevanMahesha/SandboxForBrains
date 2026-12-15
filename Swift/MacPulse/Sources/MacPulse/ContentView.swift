@@ -5,6 +5,8 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject var monitor: Monitor
     @AppStorage("compactMenuBar") private var compactMenuBar = true
+    /// Measured popover content height. Local to this view so a resize doesn't republish the whole Monitor.
+    @StateObject private var sizing = PopoverSizing()
 
     /// Tallest the popover may be: the visible screen height minus some breathing room.
     private var maxHeight: CGFloat {
@@ -23,23 +25,31 @@ struct ContentView: View {
                         Color.clear.preference(key: ContentHeightKey.self, value: proxy.size.height)
                     })
             }
-            // Height is kept on the Monitor: the @State macro isn't available with Command Line Tools only.
-            .onPreferenceChange(ContentHeightKey.self) { monitor.contentHeight = $0 }
-            .frame(width: 360, height: min(monitor.contentHeight, maxHeight))
+            // Kept in a small ObservableObject: the @State macro isn't available with Command Line Tools only.
+            .onPreferenceChange(ContentHeightKey.self) { sizing.height = $0 }
+            .frame(width: 360, height: min(sizing.height, maxHeight))
         } else {
             content
         }
     }
 
+    @AppStorage("expanded.storage") private var storageOpen = false
+    @AppStorage("expanded.battery") private var batteryOpen = false
+
     private var content: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             header
             if let s = monitor.snapshot {
                 cpuCard(s)
                 gpuCard(s)
                 memoryCard(s)
                 networkCard(s)
-                HStack(alignment: .top, spacing: 12) {
+                // Side by side while both are collapsed; stacked full width as soon as either one is open.
+                // AnyLayout keeps both cards' identity across the switch, so the change animates.
+                let pair = (storageOpen || batteryOpen)
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+                pair {
                     storageCard(s)
                     batteryCard(s)
                 }
@@ -92,26 +102,32 @@ struct ContentView: View {
         }
     }
 
-    // MARK: Cards
+    // MARK: Cards (collapsed: bar + basics, expanded: full details)
 
     private func cpuCard(_ s: Snapshot) -> some View {
-        Card(title: "CPU", value: "\(Int(s.cpu.rounded()))%") {
-            Meter(fraction: s.cpu / 100, color: tint(s.cpu / 100))
+        CollapsibleCard(id: "cpu", title: "CPU", icon: "cpu", value: "\(Int(s.cpu.rounded()))%", percent: s.cpu) {
+            Meter(fraction: s.cpu / 100, color: levelColor(s.cpu, base: .blue))
             Text(monitor.cpuInfo.summary).font(.caption2).foregroundStyle(.secondary)
+        } details: {
             CoreBars(usage: s.coreUsage, info: monitor.cpuInfo)
             Sparkline(points: monitor.history, keyPath: \.cpu, color: .blue)
         }
     }
 
     private func gpuCard(_ s: Snapshot) -> some View {
-        Card(title: "GPU", value: s.gpu.map { "\(Int($0.utilization.rounded()))%" } ?? "—") {
+        CollapsibleCard(id: "gpu", title: "GPU", icon: "display",
+                        value: s.gpu.map { "\(Int($0.utilization.rounded()))%" } ?? "—",
+                        percent: s.gpu?.utilization) {
             if let g = s.gpu {
-                Meter(fraction: g.utilization / 100, color: tint(g.utilization / 100))
+                Meter(fraction: g.utilization / 100, color: levelColor(g.utilization, base: .blue))
                 Text(g.summary).font(.caption2).foregroundStyle(.secondary)
+            } else {
+                Text("No GPU statistics available").font(.caption2).foregroundStyle(.secondary)
+            }
+        } details: {
+            if let g = s.gpu {
                 Text(gpuDetail(g)).font(.caption2).foregroundStyle(.secondary)
                 Sparkline(points: monitor.history, keyPath: \.gpu, color: .pink)
-            } else {
-                Text("No GPU statistics available").font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -126,15 +142,19 @@ struct ContentView: View {
 
     private func memoryCard(_ s: Snapshot) -> some View {
         let m = s.memory
-        return Card(title: "Memory", value: "\(formatBytes(m.used)) of \(formatBytes(m.total))") {
-            Meter(fraction: m.usedFraction, color: pressureColor(m.pressure))
+        let percent = m.usedFraction * 100
+        let base: Color = m.pressure == .normal ? .green : (m.pressure == .warning ? .yellow : .red)
+        return CollapsibleCard(id: "memory", title: "Memory", icon: "memorychip",
+                               value: "\(formatBytes(m.used)) of \(formatBytes(m.total))", percent: percent) {
+            Meter(fraction: m.usedFraction, color: levelColor(percent, base: base))
             HStack {
                 PressurePill(pressure: m.pressure)
                 Spacer()
                 Text("Swap \(formatBytes(m.swapUsed)) / \(formatBytes(m.swapTotal))")
                     .font(.caption)
-                    .foregroundStyle(m.swapFraction > 0.8 ? .red : .secondary)
+                    .foregroundStyle(m.significantSwapPercent >= Threshold.alert ? .red : .secondary)
             }
+        } details: {
             Text("App \(formatBytes(m.app))  ·  Wired \(formatBytes(m.wired))  ·  Compressed \(formatBytes(m.compressed))")
                 .font(.caption2).foregroundStyle(.secondary)
             Sparkline(points: monitor.history, keyPath: \.memory, color: .purple)
@@ -144,36 +164,61 @@ struct ContentView: View {
     private func networkCard(_ s: Snapshot) -> some View {
         let down = s.network.map { formatMbps($0.downMbps) } ?? "—"
         let up = s.network.map { formatMbps($0.upMbps) } ?? "—"
-        return Card(title: "Network", value: "↓ \(down)  ↑ \(up)") {
+        // No bar: a connection has no fixed maximum to measure a percentage against.
+        return CollapsibleCard(id: "network", title: "Network", icon: "wifi", value: "↓ \(down)  ↑ \(up)") {
             Sparkline(points: monitor.history, keyPath: \.down, color: .teal, domain: nil)
             SpeedTestSection(test: monitor.speedTest)
         }
     }
 
     private func storageCard(_ s: Snapshot) -> some View {
-        Card(title: "Storage", value: s.storage.map { "\(formatDisk($0.available)) free" } ?? "—") {
-            if let st = s.storage {
-                Meter(fraction: st.usedFraction, color: st.available < 15_000_000_000 ? .red : .blue)
-                Text("\(formatDisk(st.used)) of \(formatDisk(st.total))")
+        let st = s.storage
+        let percent = st.map { $0.usedFraction * 100 }
+        return CollapsibleCard(id: "storage", title: "Storage", icon: "internaldrive", valueInHeader: false,
+                               value: st.map { "\(formatDisk($0.available)) free" } ?? "—", percent: percent) {
+            if let st {
+                Meter(fraction: st.usedFraction, color: levelColor(st.usedFraction * 100, base: .blue))
+                Text("\(formatDisk(st.available)) free").font(.caption2).foregroundStyle(.secondary)
+            }
+        } details: {
+            if let st {
+                Text("\(formatDisk(st.used)) of \(formatDisk(st.total)) used")
                     .font(.caption2).foregroundStyle(.secondary)
+                if st.usedFraction * 100 >= Threshold.alert {
+                    Text("Over \(Int(Threshold.alert))%: you get one alert, then a reminder every day.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
             }
         }
     }
 
     private func batteryCard(_ s: Snapshot) -> some View {
-        Card(title: "Battery", value: s.battery.map { "\($0.percent)%" } ?? "No battery") {
-            if let b = s.battery {
-                Meter(fraction: Double(b.percent) / 100, color: b.percent <= 15 && !b.onACPower ? .red : .green)
+        let b = s.battery
+        // For a battery the 85% line means 85% drained; plugged in never counts.
+        let drained: Double? = b.map { $0.onACPower ? 0 : Double(100 - $0.percent) }
+        return CollapsibleCard(id: "battery", title: "Battery", icon: "battery.100",
+                               value: b.map { "\($0.percent)%" } ?? "No battery", percent: drained,
+                               badgeLabel: b.map { "\($0.percent)%" }) {
+            if let b {
+                Meter(fraction: Double(b.percent) / 100, color: levelColor(drained ?? 0, base: .green))
+                Text(b.isCharging ? "Charging" : (b.onACPower ? "Plugged in" : "On battery"))
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        } details: {
+            if let b {
                 Text(batteryDetail(b)).font(.caption2).foregroundStyle(.secondary)
+                Text("Alert when \(100 - Int(Threshold.alert))% or less is left and unplugged.")
+                    .font(.caption2).foregroundStyle(.secondary)
             }
         }
     }
 
     private func batteryDetail(_ b: BatteryStats) -> String {
-        var parts: [String] = [b.isCharging ? "Charging" : (b.onACPower ? "Plugged in" : "On battery")]
-        if let m = b.minutesRemaining { parts.append("\(m / 60)h \(m % 60)m") }
+        var parts: [String] = []
+        if let m = b.minutesRemaining { parts.append("\(m / 60)h \(m % 60)m \(b.isCharging ? "to full" : "left")") }
         if let h = b.healthPercent { parts.append("Health \(h)%") }
-        return parts.joined(separator: " · ")
+        if let c = b.cycleCount { parts.append("\(c) cycles") }
+        return parts.isEmpty ? "No extra battery details" : parts.joined(separator: " · ")
     }
 
     private var topAppsCard: some View {
@@ -197,41 +242,106 @@ struct ContentView: View {
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
     }
 
-    private func tint(_ f: Double) -> Color { f > 0.9 ? .red : (f > 0.7 ? .orange : .blue) }
-
-    private func pressureColor(_ p: MemoryPressure) -> Color {
-        switch p {
-        case .normal: return .green
-        case .warning: return .yellow
-        case .critical: return .red
-        }
+    /// Bars turn orange from 70% and red from 85%; below that they keep their own color.
+    private func levelColor(_ percent: Double, base: Color) -> Color {
+        percent >= Threshold.alert ? .red : (percent >= Threshold.warn ? .orange : base)
     }
 }
 
 // MARK: - Components
+
+final class PopoverSizing: ObservableObject {
+    /// Seeded near the real collapsed height (about 695 pt) so the first frame isn't visibly wrong.
+    @Published var height: CGFloat = 700
+}
 
 struct ContentHeightKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-struct Card<Content: View>: View {
+/// A metric card: header (title, value, chevron) plus a summary that is always shown.
+/// Tapping the header expands the details. Open/closed state is remembered per card.
+struct CollapsibleCard<Summary: View, Details: View>: View {
     let title: String
+    let icon: String
     let value: String
-    @ViewBuilder var content: Content
+    var percent: Double?                 // usage level; shows a warning badge at the alert threshold
+    var valueInHeader = true             // narrow half-width cards move the value out of the header
+    var badgeLabel: String?              // overrides the badge text (default: the percent)
+    @AppStorage private var expanded: Bool
+    private let summary: Summary
+    private let details: Details
+
+    init(id: String, title: String, icon: String, valueInHeader: Bool = true, value: String, percent: Double? = nil,
+         badgeLabel: String? = nil,
+         @ViewBuilder summary: () -> Summary, @ViewBuilder details: () -> Details) {
+        self.title = title
+        self.icon = icon
+        self.value = value
+        self.percent = percent
+        self.valueInHeader = valueInHeader
+        self.badgeLabel = badgeLabel
+        // @State is a macro that isn't available with Command Line Tools only, so persist with @AppStorage.
+        _expanded = AppStorage(wrappedValue: false, "expanded.\(id)")
+        self.summary = summary()
+        self.details = details()
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(title).font(.subheadline.bold())
-                Spacer()
-                Text(value).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() }
+            } label: {
+                header
             }
-            content
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(title), \(value)")
+            .accessibilityHint(expanded ? "Collapse details" : "Expand details")
+            summary
+            if expanded {
+                Divider()
+                details
+            }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var header: some View {
+        let showsBadge = (percent ?? 0) >= Threshold.alert
+        return HStack(spacing: 4) {
+            Image(systemName: icon).foregroundStyle(.secondary).frame(width: 16)
+            Text(title).font(.subheadline.bold()).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+            if showsBadge, let percent {
+                Label(badgeLabel ?? "\(Int(percent.rounded()))%", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption2.bold())
+                    .lineLimit(1)
+                    .padding(.horizontal, 4).padding(.vertical, 1)
+                    .background(Color.red.opacity(0.18), in: Capsule())
+                    .foregroundStyle(.red)
+            }
+            Spacer(minLength: 4)
+            // The badge takes the value's place while a card is at the alert level, so narrow cards still fit.
+            if valueInHeader && !showsBadge {
+                Text(value).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Image(systemName: "chevron.down")
+                .font(.caption.bold())
+                .foregroundStyle(.secondary)
+                .rotationEffect(.degrees(expanded ? 180 : 0))
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+extension CollapsibleCard where Summary == EmptyView {
+    /// A card with no always-visible summary (header only while collapsed).
+    init(id: String, title: String, icon: String, value: String, percent: Double? = nil,
+         @ViewBuilder details: () -> Details) {
+        self.init(id: id, title: title, icon: icon, value: value, percent: percent,
+                  summary: { EmptyView() }, details: details)
     }
 }
 

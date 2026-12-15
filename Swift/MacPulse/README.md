@@ -8,23 +8,34 @@ fanless MacBook Air push it into swap and it freezes.
 ## What it shows
 
 - **Menu bar:** `CPU 23%  RAM 71%` plus a dot colored by memory pressure (green / yellow / red).
-- **Popover:** CPU card with the chip name, performance / efficiency core counts and a live bar per core;
-  GPU card (utilization, renderer / tiler load, GPU memory, core count); sparklines (last 5 min); memory
-  breakdown (app / wired / compressed), swap, storage, battery (state, time left, health), thermal warning.
-  On small screens the popover scrolls instead of running off the display.
+- **Popover:** collapsible metric cards. Each card shows a progress bar plus a line of basics; click its
+  header to expand the details (open/closed state is remembered). Bars turn orange from 70% and red from
+  85%, and a collapsed card shows a warning badge once it reaches 85%.
+  - **CPU:** chip, performance / efficiency core counts; expanded: a live bar per core and a history sparkline.
+  - **GPU:** utilization and core count; expanded: renderer / tiler load, GPU memory, history.
+  - **Memory:** used of total, pressure and swap; expanded: app / wired / compressed, history.
+  - **Network:** live speed; expanded: history and the speed test.
+  - **Storage / Battery:** side by side while collapsed, full width when either is expanded.
+  - **Top 5 apps** is always visible.
+  The popover scrolls if it is ever taller than the screen.
 - **Network:** live download / upload speed with a 5 minute sparkline (read from interface counters,
   so it costs nothing and sends no traffic), plus a **Run speed test** button that uses Apple's built-in
   `networkQuality` tool to measure download, upload, latency and responsiveness. The test saturates the
   link for up to 20 s and transfers 100+ MB, so it only runs when you click it.
 - **Top 5 apps** by Memory (default) or CPU. Child and helper processes are grouped under the app that
   owns them, so 40 Edge helpers show as one row. Each row has **Quit** (graceful) / **Force Quit**, with a confirmation.
-- **Native notifications** (10 min cooldown per rule), each naming the top offender:
-  - memory pressure critical
-  - swap >= 80% full and >= 2 GB
-  - CPU >= 90% for 30 s
-  - thermal state serious or critical
-  - less than 10 GB free disk
-  - battery <= 15% and not on AC
+- **Native notifications** at **85%**, each naming the top offender where one exists:
+  - **CPU, GPU, memory:** 85% or more for 30 s
+  - **Swap:** 85% full and at least 2 GB. macOS grows the swap file in steps, so swap only re-arms once it
+    has emptied below 2 GB, not when the percentage dips
+  - **Storage:** 85% full, then a reminder every 24 hours while it stays full
+  - **Battery:** 85% drained (15% left) and not plugged in
+  - **Memory pressure** critical and **thermal** state serious or critical (separate signals, unchanged)
+  - **Network** has no alert: a connection has no fixed maximum to take a percentage of.
+
+  Each metric alerts once per crossing and only re-arms after dropping below 80%, so it won't repeat
+  while it stays high. The 30 s hold must be continuous at 85% or more: dipping under 85% restarts it.
+  Memory pressure and thermal alerts, which would otherwise repeat every sample, have a 10 minute cooldown.
 
 Sampling is every 2 s while the popover is open and every 5 s otherwise
 (about 0.7% CPU and about 17 MB footprint when idle).

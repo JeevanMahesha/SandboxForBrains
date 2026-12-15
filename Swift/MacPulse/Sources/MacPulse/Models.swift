@@ -132,9 +132,16 @@ func formatMbps(_ mbps: Double) -> String {
 }
 
 func formatBytes(_ bytes: UInt64) -> String {
-    ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .memory)
+    format(bytes, style: .memory)
 }
 
 func formatDisk(_ bytes: UInt64) -> String {
-    ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    format(bytes, style: .file)
+}
+
+private func format(_ bytes: UInt64, style: ByteCountFormatter.CountStyle) -> String {
+    let formatter = ByteCountFormatter()
+    formatter.countStyle = style
+    formatter.allowsNonnumericFormatting = false   // "0 KB", not "Zero KB"
+    return formatter.string(fromByteCount: Int64(bytes))
 }

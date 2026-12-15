@@ -5,6 +5,8 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject var monitor: Monitor
     @AppStorage("compactMenuBar") private var compactMenuBar = true
+    /// Measured popover content height. Local to this view so a resize doesn't republish the whole Monitor.
+    @StateObject private var sizing = PopoverSizing()
 
     /// Tallest the popover may be: the visible screen height minus some breathing room.
     private var maxHeight: CGFloat {
@@ -23,9 +25,9 @@ struct ContentView: View {
                         Color.clear.preference(key: ContentHeightKey.self, value: proxy.size.height)
                     })
             }
-            // Height is kept on the Monitor: the @State macro isn't available with Command Line Tools only.
-            .onPreferenceChange(ContentHeightKey.self) { monitor.contentHeight = $0 }
-            .frame(width: 360, height: min(monitor.contentHeight, maxHeight))
+            // Kept in a small ObservableObject: the @State macro isn't available with Command Line Tools only.
+            .onPreferenceChange(ContentHeightKey.self) { sizing.height = $0 }
+            .frame(width: 360, height: min(sizing.height, maxHeight))
         } else {
             content
         }
@@ -43,14 +45,13 @@ struct ContentView: View {
                 memoryCard(s)
                 networkCard(s)
                 // Side by side while both are collapsed; stacked full width as soon as either one is open.
-                if storageOpen || batteryOpen {
+                // AnyLayout keeps both cards' identity across the switch, so the change animates.
+                let pair = (storageOpen || batteryOpen)
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+                pair {
                     storageCard(s)
                     batteryCard(s)
-                } else {
-                    HStack(alignment: .top, spacing: 8) {
-                        storageCard(s)
-                        batteryCard(s)
-                    }
                 }
                 topAppsCard
             } else {
@@ -151,7 +152,7 @@ struct ContentView: View {
                 Spacer()
                 Text("Swap \(formatBytes(m.swapUsed)) / \(formatBytes(m.swapTotal))")
                     .font(.caption)
-                    .foregroundStyle(m.swapFraction * 100 >= Threshold.alert ? .red : .secondary)
+                    .foregroundStyle(m.significantSwapPercent >= Threshold.alert ? .red : .secondary)
             }
         } details: {
             Text("App \(formatBytes(m.app))  ·  Wired \(formatBytes(m.wired))  ·  Compressed \(formatBytes(m.compressed))")
@@ -196,7 +197,8 @@ struct ContentView: View {
         // For a battery the 85% line means 85% drained; plugged in never counts.
         let drained: Double? = b.map { $0.onACPower ? 0 : Double(100 - $0.percent) }
         return CollapsibleCard(id: "battery", title: "Battery", icon: "battery.100",
-                               value: b.map { "\($0.percent)%" } ?? "No battery", percent: drained) {
+                               value: b.map { "\($0.percent)%" } ?? "No battery", percent: drained,
+                               badgeLabel: b.map { "\($0.percent)%" }) {
             if let b {
                 Meter(fraction: Double(b.percent) / 100, color: levelColor(drained ?? 0, base: .green))
                 Text(b.isCharging ? "Charging" : (b.onACPower ? "Plugged in" : "On battery"))
@@ -248,6 +250,11 @@ struct ContentView: View {
 
 // MARK: - Components
 
+final class PopoverSizing: ObservableObject {
+    /// Seeded near the real collapsed height (about 695 pt) so the first frame isn't visibly wrong.
+    @Published var height: CGFloat = 700
+}
+
 struct ContentHeightKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
@@ -261,17 +268,20 @@ struct CollapsibleCard<Summary: View, Details: View>: View {
     let value: String
     var percent: Double?                 // usage level; shows a warning badge at the alert threshold
     var valueInHeader = true             // narrow half-width cards move the value out of the header
+    var badgeLabel: String?              // overrides the badge text (default: the percent)
     @AppStorage private var expanded: Bool
     private let summary: Summary
     private let details: Details
 
     init(id: String, title: String, icon: String, valueInHeader: Bool = true, value: String, percent: Double? = nil,
+         badgeLabel: String? = nil,
          @ViewBuilder summary: () -> Summary, @ViewBuilder details: () -> Details) {
         self.title = title
         self.icon = icon
         self.value = value
         self.percent = percent
         self.valueInHeader = valueInHeader
+        self.badgeLabel = badgeLabel
         // @State is a macro that isn't available with Command Line Tools only, so persist with @AppStorage.
         _expanded = AppStorage(wrappedValue: false, "expanded.\(id)")
         self.summary = summary()
@@ -300,18 +310,21 @@ struct CollapsibleCard<Summary: View, Details: View>: View {
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
+        let showsBadge = (percent ?? 0) >= Threshold.alert
+        return HStack(spacing: 4) {
             Image(systemName: icon).foregroundStyle(.secondary).frame(width: 16)
-            Text(title).font(.subheadline.bold())
-            if let percent, percent >= Threshold.alert {
-                Label("\(Int(percent.rounded()))%", systemImage: "exclamationmark.triangle.fill")
+            Text(title).font(.subheadline.bold()).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+            if showsBadge, let percent {
+                Label(badgeLabel ?? "\(Int(percent.rounded()))%", systemImage: "exclamationmark.triangle.fill")
                     .font(.caption2.bold())
-                    .padding(.horizontal, 5).padding(.vertical, 1)
+                    .lineLimit(1)
+                    .padding(.horizontal, 4).padding(.vertical, 1)
                     .background(Color.red.opacity(0.18), in: Capsule())
                     .foregroundStyle(.red)
             }
             Spacer(minLength: 4)
-            if valueInHeader {
+            // The badge takes the value's place while a card is at the alert level, so narrow cards still fit.
+            if valueInHeader && !showsBadge {
                 Text(value).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
             }
             Image(systemName: "chevron.down")

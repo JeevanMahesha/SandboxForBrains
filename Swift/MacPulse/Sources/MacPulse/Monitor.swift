@@ -10,8 +10,6 @@ final class Monitor: ObservableObject {
     @Published var sortByMemory = true
     @Published private(set) var launchAtLogin = false
     @Published var launchError: String?
-    /// Measured height of the popover content, so it can scroll on small screens.
-    @Published var contentHeight: CGFloat = 600
 
     let speedTest = SpeedTest()
     let cpuInfo = SystemMetrics.cpuInfo()

@@ -26,14 +26,16 @@ fanless MacBook Air push it into swap and it freezes.
   owns them, so 40 Edge helpers show as one row. Each row has **Quit** (graceful) / **Force Quit**, with a confirmation.
 - **Native notifications** at **85%**, each naming the top offender where one exists:
   - **CPU, GPU, memory:** 85% or more for 30 s
-  - **Swap:** 85% full and at least 2 GB
+  - **Swap:** 85% full and at least 2 GB. macOS grows the swap file in steps, so swap only re-arms once it
+    has emptied below 2 GB, not when the percentage dips
   - **Storage:** 85% full, then a reminder every 24 hours while it stays full
   - **Battery:** 85% drained (15% left) and not plugged in
   - **Memory pressure** critical and **thermal** state serious or critical (separate signals, unchanged)
   - **Network** has no alert: a connection has no fixed maximum to take a percentage of.
 
   Each metric alerts once per crossing and only re-arms after dropping below 80%, so it won't repeat
-  while it stays high. There is also a 10 minute cooldown per alert.
+  while it stays high. The 30 s hold must be continuous at 85% or more: dipping under 85% restarts it.
+  Memory pressure and thermal alerts, which would otherwise repeat every sample, have a 10 minute cooldown.
 
 Sampling is every 2 s while the popover is open and every 5 s otherwise
 (about 0.7% CPU and about 17 MB footprint when idle).

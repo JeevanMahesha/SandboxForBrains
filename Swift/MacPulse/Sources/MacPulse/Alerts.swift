@@ -7,12 +7,26 @@ enum Threshold {
     static let alert = 85.0
     /// A metric must fall below this before it can alert again (hysteresis, avoids flapping around 85%).
     static let rearm = 80.0
+    /// Swap smaller than this never counts, however full it is.
+    static let swapMinBytes: UInt64 = 2 << 30
+}
+
+extension MemoryStats {
+    /// Swap usage as a percentage, or 0 when swap is too small to matter.
+    /// Shared by the alert rule and the Memory card so "red" always means "will alert".
+    var significantSwapPercent: Double {
+        swapUsed >= Threshold.swapMinBytes ? swapFraction * 100 : 0
+    }
 }
 
 struct PulseAlert: Equatable {
     var id: String
     var title: String
     var body: String
+    /// Minimum gap before the engine delivers this alert again. nil for alerts whose rule already
+    /// fires once per crossing (CPU, GPU, memory, swap, storage, battery): a second cooldown on top
+    /// would swallow a genuine new crossing.
+    var cooldown: TimeInterval? = nil
 }
 
 /// Pure rule evaluation, so it is unit-testable. State is only the per-metric "high since / already fired" tracking.
@@ -26,7 +40,6 @@ struct AlertRules {
     var thresholdPercent = Threshold.alert
     var rearmPercent = Threshold.rearm
     var sustained: TimeInterval = 30
-    var swapMinBytes: UInt64 = 2 << 30
     var storageReminder: TimeInterval = 24 * 3600
 
     private struct Track {
@@ -37,17 +50,23 @@ struct AlertRules {
     private var tracks: [String: Track] = [:]
 
     /// True when `id` should alert now for the given usage percentage.
-    private mutating func crossing(_ id: String, value: Double, now: Date,
-                                   sustained: TimeInterval, remindEvery: TimeInterval? = nil) -> Bool {
+    /// `rearmBelow` overrides the level a metric must fall under before it can alert again.
+    private mutating func crossing(_ id: String, value: Double, now: Date, sustained: TimeInterval,
+                                   remindEvery: TimeInterval? = nil, rearmBelow: Double? = nil) -> Bool {
         var t = tracks[id] ?? Track()
         defer { tracks[id] = t }
 
-        if value < rearmPercent {          // recovered: forget everything, ready to alert again
+        if value < (rearmBelow ?? rearmPercent) {   // recovered: forget everything, ready to alert again
             t = Track()
             return false
         }
-        if value >= thresholdPercent, t.highSince == nil { t.highSince = now }
-        // Between rearm and threshold (80...85) state is kept, so brief dips don't reset the timer or re-arm.
+        if value < thresholdPercent {
+            // In the 80...85 band: no re-arm (`fired` is kept), but the "at or above 85%" run is broken,
+            // so the sustain timer must restart once the value is back over the line.
+            t.highSince = nil
+            return false
+        }
+        if t.highSince == nil { t.highSince = now }
 
         guard let since = t.highSince, now.timeIntervalSince(since) >= sustained else { return false }
         if !t.fired {
@@ -65,17 +84,20 @@ struct AlertRules {
     mutating func evaluate(_ s: Snapshot) -> [PulseAlert] {
         var alerts: [PulseAlert] = []
         let pct = { (v: Double) in Int(v.rounded()) }
-        let memHog = s.topMemory.map { "\($0.name) is using \(formatBytes($0.memBytes))." } ?? ""
+        // Built lazily: only formatted when an alert is actually produced.
+        let memHog = { s.topMemory.map { "\($0.name) is using \(formatBytes($0.memBytes))." } ?? "" }
         let secs = Int(sustained)
 
+        // These two are level signals (returned every sample while true), so the engine rate-limits them.
         if s.memory.pressure == .critical {
             alerts.append(PulseAlert(id: "memory-pressure", title: "Memory pressure is critical",
-                                     body: "Your Mac may freeze. \(memHog)"))
+                                     body: "Your Mac may freeze. \(memHog())", cooldown: 600))
         }
 
         if s.thermal == .serious || s.thermal == .critical {
             alerts.append(PulseAlert(id: "thermal", title: "Your Mac is overheating",
-                                     body: "macOS is throttling performance. \(s.topCPU.map { "\($0.name) is the busiest app." } ?? "")"))
+                                     body: "macOS is throttling performance. \(s.topCPU.map { "\($0.name) is the busiest app." } ?? "")",
+                                     cooldown: 600))
         }
 
         if crossing("cpu", value: s.cpu, now: s.date, sustained: sustained) {
@@ -92,14 +114,16 @@ struct AlertRules {
         let memPercent = s.memory.usedFraction * 100
         if crossing("memory", value: memPercent, now: s.date, sustained: sustained) {
             alerts.append(PulseAlert(id: "memory", title: "Memory is at \(pct(memPercent))%",
-                                     body: "\(formatBytes(s.memory.used)) of \(formatBytes(s.memory.total)) in use. \(memHog)"))
+                                     body: "\(formatBytes(s.memory.used)) of \(formatBytes(s.memory.total)) in use. \(memHog())"))
         }
 
         // Swap only counts once it is big enough to matter, so a tiny swap file can't trigger it.
-        let swapPercent = s.memory.swapUsed >= swapMinBytes ? s.memory.swapFraction * 100 : 0
-        if crossing("swap", value: swapPercent, now: s.date, sustained: 0) {
+        // macOS grows the swap file in steps, which lowers the percentage without freeing anything, so
+        // swap only re-arms once it has emptied below the minimum size (value 0), not when it drops under 80%.
+        let swapPercent = s.memory.significantSwapPercent
+        if crossing("swap", value: swapPercent, now: s.date, sustained: 0, rearmBelow: 1) {
             alerts.append(PulseAlert(id: "swap", title: "Swap is \(pct(swapPercent))% full",
-                                     body: "\(formatBytes(s.memory.swapUsed)) of \(formatBytes(s.memory.swapTotal)) swap used. \(memHog)"))
+                                     body: "\(formatBytes(s.memory.swapUsed)) of \(formatBytes(s.memory.swapTotal)) swap used. \(memHog())"))
         }
 
         if let storage = s.storage {
@@ -122,11 +146,16 @@ struct AlertRules {
     }
 }
 
-/// Delivers alerts as native notifications with a per-rule cooldown.
+/// Delivers alerts as native notifications. Only alerts that ask for a `cooldown` are rate-limited here.
 final class AlertEngine: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     private var rules = AlertRules()
     private var lastFired: [String: Date] = [:]
-    private let cooldown: TimeInterval = 600
+
+    /// Whether `alert` should go out now, given when its id was last delivered.
+    static func shouldDeliver(_ alert: PulseAlert, lastDelivered: Date?, now: Date) -> Bool {
+        guard let cooldown = alert.cooldown, let last = lastDelivered else { return true }
+        return now.timeIntervalSince(last) >= cooldown
+    }
 
     private var canNotify: Bool {
         Bundle.main.bundleIdentifier != nil && Bundle.main.bundlePath.hasSuffix(".app")
@@ -141,7 +170,7 @@ final class AlertEngine: NSObject, UNUserNotificationCenterDelegate, @unchecked 
 
     func process(_ snapshot: Snapshot) {
         for alert in rules.evaluate(snapshot) {
-            if let last = lastFired[alert.id], snapshot.date.timeIntervalSince(last) < cooldown { continue }
+            guard Self.shouldDeliver(alert, lastDelivered: lastFired[alert.id], now: snapshot.date) else { continue }
             lastFired[alert.id] = snapshot.date
             deliver(alert)
         }

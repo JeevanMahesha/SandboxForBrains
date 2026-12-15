@@ -102,12 +102,84 @@ final class AlertRuleTests: XCTestCase {
         XCTAssertTrue(ids(rules.evaluate(snapshot(cpu: 90, at: t0.addingTimeInterval(151)))) == ["cpu"])
     }
 
-    func test_dipIntoBandKeepsSustainTimer() {
+    func test_dipIntoBandRestartsSustainTimer() {
         var rules = AlertRules()
         let t0 = Date()
         _ = rules.evaluate(snapshot(cpu: 90, at: t0))
-        _ = rules.evaluate(snapshot(cpu: 82, at: t0.addingTimeInterval(15)))      // 80-85 band: timer not reset
-        XCTAssertTrue(ids(rules.evaluate(snapshot(cpu: 86, at: t0.addingTimeInterval(31)))) == ["cpu"])
+        _ = rules.evaluate(snapshot(cpu: 82, at: t0.addingTimeInterval(15)))                          // run broken
+        XCTAssertTrue(rules.evaluate(snapshot(cpu: 86, at: t0.addingTimeInterval(31))).isEmpty)       // new run only just began
+        XCTAssertTrue(ids(rules.evaluate(snapshot(cpu: 86, at: t0.addingTimeInterval(62)))) == ["cpu"]) // 31 s into the new run
+    }
+
+    func test_spikeThenBandNeverAlerts() {
+        var rules = AlertRules()
+        let t0 = Date()
+        _ = rules.evaluate(snapshot(cpu: 90, at: t0))                                                  // one spike
+        for step in [10.0, 31, 60, 120] {                                                              // then 80-84% for minutes
+            XCTAssertTrue(rules.evaluate(snapshot(cpu: 82, at: t0.addingTimeInterval(step))).isEmpty)
+        }
+    }
+
+    func test_longTimeInBandThenOneSpikeDoesNotAlert() {
+        var rules = AlertRules()
+        let t0 = Date()
+        _ = rules.evaluate(snapshot(cpu: 90, at: t0))
+        _ = rules.evaluate(snapshot(cpu: 82, at: t0.addingTimeInterval(10)))
+        XCTAssertTrue(rules.evaluate(snapshot(cpu: 86, at: t0.addingTimeInterval(600))).isEmpty)
+    }
+
+    func test_storageDoesNotRemindWhileInBand() {
+        var rules = AlertRules()
+        let t0 = Date()
+        XCTAssertTrue(ids(rules.evaluate(snapshot(storageUsedPercent: 90, at: t0))) == ["storage"])
+        XCTAssertTrue(rules.evaluate(snapshot(storageUsedPercent: 82, at: t0.addingTimeInterval(25 * 3600))).isEmpty)
+    }
+
+    func test_swapReArmsOnlyWhenItEmptiesNotWhenTheFileGrows() {
+        var rules = AlertRules()
+        XCTAssertTrue(ids(rules.evaluate(snapshot(swapUsed: 18 << 29, swapTotal: 2 << 30))) == ["swap"])   // 9 of 10 GB-ish: 90%
+        XCTAssertTrue(rules.evaluate(snapshot(swapUsed: 18 << 29, swapTotal: 3 << 30)).isEmpty)           // file grew: 60%, no re-arm
+        XCTAssertTrue(rules.evaluate(snapshot(swapUsed: 27 << 29, swapTotal: 3 << 30)).isEmpty)           // 90% again: still the same episode
+        _ = rules.evaluate(snapshot(swapUsed: 0, swapTotal: 3 << 30))                                     // swap emptied
+        XCTAssertTrue(ids(rules.evaluate(snapshot(swapUsed: 8 << 30, swapTotal: 9 << 30))) == ["swap"])   // new episode
+    }
+
+    func test_significantSwapPercentMatchesTheAlertCondition() {
+        var m = MemoryStats()
+        m.swapUsed = 900 << 20; m.swapTotal = 1 << 30
+        XCTAssertTrue(m.significantSwapPercent == 0)                      // tiny swap never shows red or alerts
+        m.swapUsed = 8 << 30; m.swapTotal = 9 << 30
+        XCTAssertTrue(m.significantSwapPercent >= Threshold.alert)
+    }
+
+    func test_trackedAlertsAreNotSuppressedByEngineCooldown() {
+        let now = Date()
+        let cpu = PulseAlert(id: "cpu", title: "t", body: "b")                // cooldown nil: the rule already limits it
+        XCTAssertTrue(AlertEngine.shouldDeliver(cpu, lastDelivered: now.addingTimeInterval(-60), now: now))
+    }
+
+    func test_levelAlertsKeepTheirTenMinuteCooldown() {
+        var rules = AlertRules()
+        let alerts = rules.evaluate(snapshot(pressure: .critical))
+        let pressure = alerts.first { $0.id == "memory-pressure" }
+        XCTAssertTrue(pressure?.cooldown == 600)
+        let now = Date()
+        XCTAssertTrue(pressure.map { AlertEngine.shouldDeliver($0, lastDelivered: nil, now: now) } == true)
+        XCTAssertTrue(pressure.map { AlertEngine.shouldDeliver($0, lastDelivered: now.addingTimeInterval(-60), now: now) } == false)
+        XCTAssertTrue(pressure.map { AlertEngine.shouldDeliver($0, lastDelivered: now.addingTimeInterval(-601), now: now) } == true)
+    }
+
+    func test_newCrossingAfterRecoveryIsStillDeliveredWithin10Minutes() {
+        var rules = AlertRules()
+        let t0 = Date()
+        _ = rules.evaluate(snapshot(cpu: 90, at: t0))
+        let first = rules.evaluate(snapshot(cpu: 90, at: t0.addingTimeInterval(31)))
+        _ = rules.evaluate(snapshot(cpu: 70, at: t0.addingTimeInterval(60)))                           // recovered
+        _ = rules.evaluate(snapshot(cpu: 90, at: t0.addingTimeInterval(70)))
+        let second = rules.evaluate(snapshot(cpu: 90, at: t0.addingTimeInterval(101)))                 // < 600 s after the first
+        XCTAssertTrue(ids(first) == ["cpu"] && ids(second) == ["cpu"])
+        let delivered = second.filter { AlertEngine.shouldDeliver($0, lastDelivered: t0.addingTimeInterval(31), now: t0.addingTimeInterval(101)) }
+        XCTAssertTrue(ids(delivered) == ["cpu"])                                                        // engine must not swallow it
     }
 
     func test_gpuAndMemoryUseTheSameRule() {

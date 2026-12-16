@@ -1,7 +1,6 @@
 import { Component, inject, input } from '@angular/core';
 import { provideIcons } from '@ng-icons/core';
 import {
-  lucideArrowRight,
   lucideEye,
   lucideMessageCircle,
   lucidePencil,
@@ -27,7 +26,6 @@ import { ProfileDetail } from '../../../models/profile.model';
 import { ToolbarAction } from '../../../models/toolbar.model';
 import { DisplayMobilePipe } from '../../../pipes/display-mobile.pipe';
 import { MobileUrlPipe } from '../../../pipes/mobile-url.pipe';
-import { PROFILE_STATUS, ProfileStatusKey } from '../../../constant/common.const';
 import { CopyButton } from '../../shared/copy-button/copy-button';
 import { ZodiacColorPipe } from '../../../pipes/zodiac-color.pipe';
 import { ZodiacIconPipe } from '../../../pipes/zodiac-icon.pipe';
@@ -63,7 +61,6 @@ import { ProfileActionsService } from '../../../services/profile-actions.service
   providers: [
     provideIcons({
       lucideEye,
-      lucideArrowRight,
       lucidePhone,
       lucideMessageCircle,
       lucidePencil,
@@ -104,19 +101,5 @@ export class ProfilesListMobileView {
 
   recordContact(profileId: ProfileDetail['id']): void {
     this.profileActions.recordContact(profileId);
-  }
-
-  /** "Contacted", "Meeting Scheduled", ... for the "Move to" button, or '' when finished. */
-  nextStatusLabel(profile: ProfileDetail): string {
-    const next = this.profileActions.nextStatus(profile.profileStatusId);
-    return next ? PROFILE_STATUS[next] : '';
-  }
-
-  moveToNextStatus(profile: ProfileDetail): void {
-    if (profile.id == null || !profile.profileStatusId) return;
-    void this.profileActions.moveToNextStatus(
-      String(profile.id),
-      profile.profileStatusId as ProfileStatusKey,
-    );
   }
 }

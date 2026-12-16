@@ -1,9 +1,10 @@
 import type { Page } from '@playwright/test';
 import { makeProfile, readStoredProfiles, seedProfiles } from './support/emulator';
-import { expect, profileRows, selectStatusFilter, test } from './support/fixtures';
+import { expect, profileRows, test } from './support/fixtures';
 
-// One-click contact actions on the profile cards (mockups/ux-decisions.md, decisions 10-13): copy
-// the ID or the number, call / WhatsApp (which count as contact) and "Move to <next status>".
+// One-click contact actions on the profile cards (mockups/ux-decisions.md, decisions 10-12): copy
+// the ID or the number, and call / WhatsApp (which count as contact). The "Move to" button of
+// decision 13 was dropped; the status pill changes the status.
 
 const SEEDED = makeProfile(0, { name: 'Contact Subject', matrimonyId: 'KM-20431' });
 const SEEDED_NUMBER = SEEDED.mobileNumber; // canonical "+91..." form
@@ -68,46 +69,15 @@ for (const [viewportName, viewport] of [
       await expect(page.getByText('Number copied')).toBeVisible();
     });
 
-    test('Move to Contacted changes the status, toasts with Undo, and Undo restores it', async ({
+    test('cards have no "Move to" button: the status pill changes the status', async ({
       page,
       loginAsAdmin,
     }) => {
-      await seedProfiles([makeProfile(0, { name: 'Mover', profileStatusId: 'NEW' })]);
+      await seedProfiles([makeProfile(0, { name: 'Still New', profileStatusId: 'NEW' })]);
       await loginAsAdmin();
       const card = profileRows(page).first();
       await expect(statusPill(card, 'New')).toBeVisible();
-
-      await card.getByRole('button', { name: /^Move to Contacted/ }).click();
-      await expect(statusPill(card, 'Contacted')).toBeVisible();
-      await expect(page.getByText('Moved to Contacted')).toBeVisible();
-      await expect
-        .poll(async () => (await readStoredProfiles())[0]['profileStatusId'])
-        .toEqual({ stringValue: 'CONTACTED' });
-
-      await page.getByRole('button', { name: 'Undo' }).click();
-      await expect(statusPill(card, 'New')).toBeVisible();
-      await expect
-        .poll(async () => (await readStoredProfiles())[0]['profileStatusId'])
-        .toEqual({ stringValue: 'NEW' });
-    });
-
-    test('there is no Move to button on an Accepted card', async ({ page, loginAsAdmin }) => {
-      await seedProfiles([
-        makeProfile(0, { name: 'Done Deal', profileStatusId: 'ACCEPTED' }),
-        makeProfile(1, { name: 'Still New', profileStatusId: 'NEW' }),
-      ]);
-      await loginAsAdmin();
-      await selectStatusFilter(page, 'All');
-      await expect(profileRows(page)).toHaveCount(2);
-
-      const accepted = profileRows(page).filter({ hasText: 'Done Deal' });
-      await expect(statusPill(accepted, 'Accepted')).toBeVisible();
-      await expect(accepted.getByRole('button', { name: /^Move to / })).toHaveCount(0);
-      await expect(
-        profileRows(page)
-          .filter({ hasText: 'Still New' })
-          .getByRole('button', { name: /^Move to / }),
-      ).toHaveCount(1);
+      await expect(card.getByRole('button', { name: /^Move to / })).toHaveCount(0);
     });
 
     test('tapping Call stamps lastContactedAt', async ({ page, loginAsAdmin }) => {

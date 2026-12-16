@@ -1,6 +1,5 @@
 import { ErrorHandler, Service, inject, signal } from '@angular/core';
 import { toast } from '@spartan-ng/brain/sonner';
-import { NEXT_STATUS, PROFILE_STATUS, ProfileStatusKey } from '../constant/common.const';
 import { ToolbarAction } from '../models/toolbar.model';
 import { PendingDeleteState, ProfilesService } from './profiles.service';
 
@@ -83,40 +82,5 @@ export class ProfileActionsService {
   /** A call or WhatsApp tap: counts as contact for "waiting longest" (never blocks the link). */
   recordContact(id: string | number | null | undefined): void {
     if (id != null) void this.profiles.recordContact(String(id));
-  }
-
-  /** The "Move to ..." target for a status, or undefined for a finished one. */
-  nextStatus(statusId: ProfileStatusKey | null | undefined): ProfileStatusKey | undefined {
-    return statusId ? NEXT_STATUS[statusId] : undefined;
-  }
-
-  /**
-   * A card's one-click "Move to ...": the same optimistic status change as the status pill, with
-   * Undo in the toast.
-   */
-  async moveToNextStatus(id: string, current: ProfileStatusKey): Promise<void> {
-    const next = this.nextStatus(current);
-    if (!next) return;
-    try {
-      await this.profiles.updateProfileStatus(id, next);
-    } catch (error) {
-      this.errorHandler.handleError(error);
-      toast.error('Failed to update status');
-      return;
-    }
-    toast.success(`Moved to ${PROFILE_STATUS[next]}`, {
-      duration: 6000,
-      action: { label: 'Undo', onClick: () => void this.undoMove(id, current) },
-    });
-  }
-
-  private async undoMove(id: string, previous: ProfileStatusKey): Promise<void> {
-    try {
-      await this.profiles.updateProfileStatus(id, previous);
-      toast.success(`Status restored to ${PROFILE_STATUS[previous]}`);
-    } catch (error) {
-      this.errorHandler.handleError(error);
-      toast.error('Failed to undo status change');
-    }
   }
 }

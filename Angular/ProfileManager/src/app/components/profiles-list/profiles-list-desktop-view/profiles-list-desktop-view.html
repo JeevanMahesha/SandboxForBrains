@@ -114,21 +114,6 @@
             </a>
           </div>
 
-          <!-- The usual next status in one click (decision 13); the pill still allows any -->
-          @if (nextStatusLabel(profile); as next) {
-            <button
-              type="button"
-              hlmBtn
-              variant="outline"
-              size="sm"
-              class="w-full"
-              (click)="moveToNextStatus(profile)"
-            >
-              Move to {{ next }}
-              <ng-icon hlm name="lucideArrowRight" size="sm" />
-            </button>
-          }
-
           <!-- Footer actions -->
           <div class="border-border flex items-center gap-2 border-t pt-3">
             <button

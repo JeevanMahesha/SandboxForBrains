@@ -235,7 +235,6 @@ test.describe('mobile tap targets', () => {
       [card.getByRole('button', { name: `Delete ${who}`, exact: true }), ICON],
       [card.getByRole('button', { name: `Copy ID of ${who}, M1000` }), LG],
       [card.getByRole('button', { name: `Copy number of ${who}, 98765 43200` }), LG],
-      [card.getByRole('button', { name: /^Move to Contacted/ }), LG],
       [card.getByRole('button', { name: `View ${who}`, exact: true }), LG],
       [card.getByRole('button', { name: `Edit ${who}`, exact: true }), LG],
     ];
@@ -294,7 +293,6 @@ test.describe('phone card keyboard and semantics', () => {
       ['Copy number', card.getByRole('button', { name: /^Copy number of/ })],
       ['Call', card.getByRole('link', { name: /^Call / })],
       ['WhatsApp', card.getByRole('link', { name: /^WhatsApp / })],
-      ['Move to', card.getByRole('button', { name: /^Move to / })],
       ['Edit', card.getByRole('button', { name: /^Edit / })],
       ['Delete', card.getByRole('button', { name: /^Delete / })],
     ];

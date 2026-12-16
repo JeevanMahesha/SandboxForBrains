@@ -112,21 +112,6 @@
             />
           </div>
 
-          <!-- The usual next status in one tap (decision 13); the pill still allows any -->
-          @if (nextStatusLabel(profile); as next) {
-            <button
-              type="button"
-              hlmBtn
-              variant="outline"
-              size="lg"
-              class="relative z-10 w-full max-md:h-11"
-              (click)="moveToNextStatus(profile)"
-            >
-              Move to {{ next }}
-              <ng-icon hlm name="lucideArrowRight" size="sm" />
-            </button>
-          }
-
           <!--
             View / Edit / Delete, as on desktop (decision 14). View is the one control that opens the
             profile: its ::after stretches over the whole card so a tap anywhere opens it, while the

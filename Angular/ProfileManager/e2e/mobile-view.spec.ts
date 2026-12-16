@@ -53,7 +53,7 @@ test.describe('mobile view', () => {
     await expect(page.getByTestId('profile-card')).toHaveCount(1);
 
     // On mobile the search box sits on the toolbar itself, no need to open the sheet first.
-    const search = page.getByPlaceholder('Search by full ID or phone');
+    const search = page.getByPlaceholder('Search name, full ID or phone');
     await search.click();
     await search.pressSequentially('+91 99999 99999');
     await expect(page.getByText('No profiles found.')).toBeVisible();
@@ -261,7 +261,7 @@ test.describe('phone card keyboard and semantics', () => {
 });
 
 test.describe('phone filters toolbar', () => {
-  const search = (page: Page) => page.getByPlaceholder('Search by full ID or phone');
+  const search = (page: Page) => page.getByPlaceholder('Search name, full ID or phone');
   const filtersButton = (page: Page) =>
     page.locator('app-toolbar').getByRole('button', { name: /^Filters/ });
   const sheet = (page: Page) => page.getByRole('dialog', { name: 'Filters' });

@@ -261,7 +261,7 @@ test.describe('phone Filters sheet: controls change the list', () => {
     await expect(dialog).toHaveCount(0);
 
     // Search is on the toolbar, not in the sheet; Clear must not wipe it. M1001 is "Middle New".
-    const search = page.getByPlaceholder('Search by full ID or phone');
+    const search = page.getByPlaceholder('Search name, full ID or phone');
     await search.fill('M1000');
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText('Oldest Accepted');

@@ -82,7 +82,7 @@ test.describe('select accessible names', () => {
     const search = page.getByRole('textbox', { name: 'Search profiles' });
     await expect(search).toBeVisible();
     // The placeholder stays as the hint, and the 'Searching' spinner is not part of the name.
-    await expect(search).toHaveAttribute('placeholder', 'Search by full ID or phone');
+    await expect(search).toHaveAttribute('placeholder', 'Search name, full ID or phone');
   });
 
   test('the search box has an accessible name on a phone', async ({ page, loginAsAdmin }) => {

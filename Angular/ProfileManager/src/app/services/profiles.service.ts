@@ -377,7 +377,11 @@ export class ProfilesService {
     );
   }
 
-  /** Search by matrimonyId OR mobileNumber — Firestore requires two parallel queries for OR across fields. */
+  /**
+   * Search by the start of the name, the full matrimonyId or the full mobileNumber (decision 8 in
+   * mockups/ux-decisions.md: ID and phone stay exact). Firestore has no OR across fields, so these
+   * are parallel queries; their results are merged and sorted here.
+   */
   private async getFilteredProfilesBySearch(filter: SortOption): Promise<ProfileDetail[]> {
     const trimmedSearch = filter.searchQuery.trim();
     // viewOrderCheck is true for "Newest First" (descending) and false for "Oldest First"
@@ -395,29 +399,59 @@ export class ProfilesService {
       if (filter.starMatchScore !== null && filter.starMatchScore !== undefined) {
         q = query(q, where('starMatchScore', '==', filter.starMatchScore));
       }
-      return query(q, orderBy(sortField, sortDirectionStr));
+      return q;
     };
 
     // Stored numbers are always canonical ("+91XXXXXXXXXX"), so a phone search is canonicalized
     // the same way; non-phone text falls through as-is so exact matching is unchanged.
-    const mobileSearch = toCanonicalMobileNumber(trimmedSearch) ?? trimmedSearch;
+    const canonicalMobile = toCanonicalMobileNumber(trimmedSearch);
+    const mobileSearch = canonicalMobile ?? trimmedSearch;
 
-    const [byMatrimonyId, byMobileNumber] = await Promise.all([
+    const searches = [
       getDocs(
-        withCommonFilters(query(firestore.profiles, where('matrimonyId', '==', trimmedSearch))),
+        query(
+          withCommonFilters(query(firestore.profiles, where('matrimonyId', '==', trimmedSearch))),
+          orderBy(sortField, sortDirectionStr),
+        ),
       ),
       getDocs(
-        withCommonFilters(query(firestore.profiles, where('mobileNumber', '==', mobileSearch))),
+        query(
+          withCommonFilters(query(firestore.profiles, where('mobileNumber', '==', mobileSearch))),
+          orderBy(sortField, sortDirectionStr),
+        ),
       ),
-    ]);
+    ];
+    // Name prefix: a range on nameLower, which Firestore requires to be the first orderBy (so the
+    // merged result is re-sorted below). Skipped for a phone number, which is never a name.
+    if (canonicalMobile === null) {
+      const key = toNameSearchKey(trimmedSearch);
+      searches.push(
+        getDocs(
+          query(
+            withCommonFilters(
+              query(
+                firestore.profiles,
+                where('nameLower', '>=', key),
+                where('nameLower', '<', `${key}`),
+              ),
+            ),
+            orderBy('nameLower'),
+          ),
+        ),
+      );
+    }
 
     const byId = new Map<string, ProfileDetail>();
-    for (const snapshot of [byMatrimonyId, byMobileNumber]) {
+    for (const snapshot of await Promise.all(searches)) {
       for (const d of snapshot.docs) {
         byId.set(d.id, this.mapDocToProfile(d));
       }
     }
-    return this.sortWithRejectedLast([...byId.values()]);
+    const direction = filter.viewOrderCheck ? -1 : 1;
+    const byCreatedAt = [...byId.values()].sort(
+      (a, b) => direction * ((a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0)),
+    );
+    return this.sortWithRejectedLast(byCreatedAt);
   }
 
   /** Moves rejected profiles to the end while preserving relative order of others. */
@@ -607,17 +641,24 @@ export class ProfilesService {
     this.refreshAfterDelete(pending.pageIndex);
   }
 
-  /** Whether a profile belongs in the list for this filter (status, star match and exact search). */
+  /** Whether a profile belongs in the list for this filter (status, star match and search). */
   private matchesFilter(profile: ProfileDetail, filter: SortOption): boolean {
     const search = filter.searchQuery.trim();
-    const mobileSearch = toCanonicalMobileNumber(search) ?? search;
+    const canonicalMobile = toCanonicalMobileNumber(search);
+    const mobileSearch = canonicalMobile ?? search;
     const statusOk = !filter.profileStatus || profile.profileStatusId === filter.profileStatus;
     const starOk =
       filter.starMatchScore === null ||
       filter.starMatchScore === undefined ||
       profile.starMatchScore === filter.starMatchScore;
+    const nameOk =
+      canonicalMobile === null &&
+      toNameSearchKey(profile.name ?? '').startsWith(toNameSearchKey(search));
     const searchOk =
-      search === '' || profile.matrimonyId === search || profile.mobileNumber === mobileSearch;
+      search === '' ||
+      profile.matrimonyId === search ||
+      profile.mobileNumber === mobileSearch ||
+      nameOk;
     return statusOk && starOk && searchOk;
   }
 
@@ -681,7 +722,8 @@ export class ProfilesService {
       (filter.starMatchScore !== null &&
         filter.starMatchScore !== undefined &&
         changed('starMatchScore')) ||
-      (filter.searchQuery.trim() !== '' && (changed('matrimonyId') || changed('mobileNumber')))
+      (filter.searchQuery.trim() !== '' &&
+        (changed('matrimonyId') || changed('mobileNumber') || changed('name')))
     );
   }
 

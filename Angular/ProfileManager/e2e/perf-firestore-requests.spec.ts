@@ -50,7 +50,7 @@ function trackFirestore(page: Page) {
   };
 }
 
-const searchBox = (page: Page) => page.getByPlaceholder('Search by full ID or phone');
+const searchBox = (page: Page) => page.getByPlaceholder('Search name, full ID or phone');
 const pagination = (page: Page) => page.getByRole('navigation', { name: 'pagination' });
 
 const seedMany = (count: number) =>
@@ -73,9 +73,9 @@ test.describe('Firestore requests', () => {
     await expect(profilesTotal(page)).toHaveText(/^1 profile$/);
     await requests.settle();
 
-    // The ID query and the phone query, each once. The search used to run them twice (once to
-    // count, once to list) for four queries.
-    expect(requests.stats.queries).toBe(2);
+    // The ID, phone and name-prefix queries, each once. The search used to run its queries twice
+    // (once to count, once to list).
+    expect(requests.stats.queries).toBe(3);
     expect(requests.stats.aggregations).toBe(0);
   });
 

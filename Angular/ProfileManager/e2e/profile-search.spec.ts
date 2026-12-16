@@ -1,19 +1,65 @@
 import type { Page, Route } from '@playwright/test';
 import { toCanonicalMobileNumber } from '../src/app/utils/mobile-number.util';
 import { makeProfile, seedProfiles } from './support/emulator';
-import { expect, profileRows, profilesTotal, selectStatusFilter, test } from './support/fixtures';
+import {
+  expect,
+  openProfileDrawer,
+  profileRows,
+  profilesTotal,
+  selectStatusFilter,
+  test,
+} from './support/fixtures';
 
 // The toolbar search box (`filterForm.searchQuery` in toolbar.ts) debounces input by 350ms
 // before it reaches `ProfilesService.filterOptions`, so every assertion below relies on
 // Playwright's auto-retrying `expect` rather than a fixed wait.
 function searchBox(page: Page) {
-  return page.getByPlaceholder('Search by full ID or phone');
+  return page.getByPlaceholder('Search name, full ID or phone');
 }
 
 // Firestore's REST count endpoint: `.../documents:runAggregationQuery?key=...`.
 const AGGREGATION_URL = /:runAggregationQuery/;
 
 test.describe('toolbar search', () => {
+  test('finds names by their first letters, ignoring case', async ({ page, loginAsAdmin }) => {
+    await seedProfiles([
+      makeProfile(0, { name: 'Kavya Menon' }),
+      makeProfile(1, { name: 'Kaveri Rao' }),
+      makeProfile(2, { name: 'Divya Iyer' }),
+    ]);
+    await loginAsAdmin();
+    await expect(profileRows(page)).toHaveCount(3);
+
+    await searchBox(page).fill('kav');
+    await expect(profileRows(page)).toHaveCount(2);
+    await expect(profilesTotal(page)).toHaveText(/^2 profiles$/);
+
+    await searchBox(page).fill('KAVYA');
+    await expect(profileRows(page)).toHaveCount(1);
+    await expect(profileRows(page).first()).toContainText('Kavya Menon');
+
+    // The start of the name only: a surname or a middle part does not match.
+    await searchBox(page).fill('menon');
+    await expect(profileRows(page)).toHaveCount(0);
+    await searchBox(page).fill('avya');
+    await expect(profileRows(page)).toHaveCount(0);
+  });
+
+  test('a renamed profile is found by its new name', async ({ page, loginAsAdmin }) => {
+    await seedProfiles([makeProfile(0, { name: 'Old Name' })]);
+    await loginAsAdmin();
+    await openProfileDrawer(page, 'Edit');
+    await page.locator('#name').fill('Lakshmi Pillai');
+    await page.getByRole('button', { name: 'Update Profile' }).click();
+    await expect(page.getByText('Profile updated successfully')).toBeVisible();
+
+    await searchBox(page).fill('laks');
+    await expect(profileRows(page)).toHaveCount(1);
+    await expect(profileRows(page).first()).toContainText('Lakshmi Pillai');
+    await searchBox(page).fill('old');
+    await expect(profileRows(page)).toHaveCount(0);
+  });
+
   test('narrows the list by exact matrimonyId, and clearing it restores the full list', async ({
     page,
     loginAsAdmin,
@@ -123,8 +169,10 @@ test.describe('toolbar search', () => {
     await loginAsAdmin();
     await expect(profileRows(page)).toHaveCount(2);
 
-    const hint = page.getByText('Search matches the full Matrimony ID or phone number exactly.');
-    await expect(searchBox(page)).toHaveAttribute('placeholder', 'Search by full ID or phone');
+    const hint = page.getByText(
+      'Search matches the start of a name, or the full Matrimony ID or phone number.',
+    );
+    await expect(searchBox(page)).toHaveAttribute('placeholder', 'Search name, full ID or phone');
 
     // A partial id finds nothing, and the empty state says why.
     await searchBox(page).fill('SEARCH-0');
@@ -207,6 +255,9 @@ test.describe('toolbar search', () => {
      * freezes them, so only `clock.runFor` moves time. Angular's zoneless scheduler also runs on
      * timers, so anything that has to render needs the clock advanced after it.
      */
+    /** One search runs one query per searched field: ID, phone and name prefix. */
+    const QUERIES_PER_SEARCH = 3;
+
     const freezeClock = async (page: Page) => {
       await page.clock.install();
       await page.clock.pauseAt(new Date(Date.now() + 10_000));
@@ -255,16 +306,16 @@ test.describe('toolbar search', () => {
       await page.clock.runFor(DEBOUNCE_MS - 50);
       expect(queries.count()).toBe(0);
 
-      // Crossing the 350 ms mark runs the search once: one query per searched field (ID, phone).
+      // Crossing the 350 ms mark runs the search once: one query per searched field (ID, phone, name).
       await page.clock.runFor(100);
-      await expect.poll(() => queries.count()).toBe(2);
+      await expect.poll(() => queries.count()).toBe(QUERIES_PER_SEARCH);
       await expectRows(page, 1);
       await expect(profileRows(page).first()).toContainText('Enter Target');
 
       // Nothing else follows (no second, delayed search).
       await page.clock.runFor(2 * DEBOUNCE_MS);
       await page.waitForLoadState('networkidle');
-      expect(queries.count()).toBe(2);
+      expect(queries.count()).toBe(QUERIES_PER_SEARCH);
     });
 
     test('typing again inside the window restarts the 350 ms wait', async ({
@@ -283,12 +334,12 @@ test.describe('toolbar search', () => {
       expect(queries.count()).toBe(0);
 
       await page.clock.runFor(100);
-      await expect.poll(() => queries.count()).toBe(2);
+      await expect.poll(() => queries.count()).toBe(QUERIES_PER_SEARCH);
       await expectRows(page, 1);
       // The stale first value never got a search of its own.
       await page.clock.runFor(2 * DEBOUNCE_MS);
       await page.waitForLoadState('networkidle');
-      expect(queries.count()).toBe(2);
+      expect(queries.count()).toBe(QUERIES_PER_SEARCH);
     });
 
     test('Enter searches immediately, without waiting for the debounce', async ({
@@ -304,8 +355,8 @@ test.describe('toolbar search', () => {
       expect(queries.count()).toBe(0);
 
       await searchBox(page).press('Enter');
-      const elapsed = await advanceUntil(page, () => queries.count() >= 2);
-      expect(queries.count()).toBe(2);
+      const elapsed = await advanceUntil(page, () => queries.count() >= QUERIES_PER_SEARCH);
+      expect(queries.count()).toBe(QUERIES_PER_SEARCH);
       // Far below the debounce: it was Enter that searched, not the timer.
       expect(80 + elapsed).toBeLessThan(DEBOUNCE_MS);
       await expectRows(page, 1);
@@ -314,7 +365,7 @@ test.describe('toolbar search', () => {
       // The pending debounce does not search a second time when it finally runs.
       await page.clock.runFor(2 * DEBOUNCE_MS);
       await page.waitForLoadState('networkidle');
-      expect(queries.count()).toBe(2);
+      expect(queries.count()).toBe(QUERIES_PER_SEARCH);
     });
 
     test('clearing the box restores the list immediately, not after the debounce', async ({

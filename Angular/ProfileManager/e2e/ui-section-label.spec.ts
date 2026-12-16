@@ -3,7 +3,7 @@ import { makeProfile, seedProfiles } from './support/emulator';
 import { expect, test } from './support/fixtures';
 
 // Small uppercase section labels share one look (`section-label` utility): the drawer's
-// "Contact"/"Notes" headings, the phone Filters sheet labels and the Preferred star popover's
+// "Horoscope"/"Notes" headings, the phone Filters sheet labels and the Preferred star popover's
 // "N stars" captions used to drift apart in size, weight and tracking.
 const typography = (label: Locator) =>
   label.evaluate((el) => {
@@ -17,12 +17,12 @@ const typography = (label: Locator) =>
     };
   });
 
-/** Opens the view drawer and returns the typography of its "Contact" heading (the reference). */
+/** Opens the view drawer and returns the typography of its "Horoscope" heading (the reference). */
 async function drawerReference(page: Page) {
   await page.getByTestId('profile-card').first().getByRole('button', { name: 'View' }).click();
   const drawer = page.getByRole('dialog');
   await expect(drawer.getByRole('heading', { name: 'View Profile' })).toBeVisible();
-  const reference = await typography(drawer.getByRole('heading', { name: 'Contact' }));
+  const reference = await typography(drawer.getByRole('heading', { name: 'Horoscope' }));
   expect(reference.textTransform).toBe('uppercase');
   expect(await typography(drawer.getByRole('heading', { name: /^Notes · / }))).toEqual(reference);
   await drawer.locator('hlm-sheet-footer').getByRole('button', { name: 'Close' }).click();

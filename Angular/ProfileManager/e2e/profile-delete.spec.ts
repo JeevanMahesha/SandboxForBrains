@@ -19,14 +19,9 @@ const storedCount = async () => (await readStoredProfiles()).length;
 /** The strip a card shows while its delete is waiting for the undo window to end. */
 const pendingStrip = (card: Locator) => card.locator('[data-pending-delete]');
 
-/** Presses Delete on a card: the button on desktop, the "More actions" menu on a phone. */
-async function pressDelete(page: Page, card: Locator, name: string, phone = false): Promise<void> {
-  if (phone) {
-    await card.getByRole('button', { name: `More actions for ${name}` }).click();
-    await page.getByRole('menuitem', { name: 'Delete' }).click();
-  } else {
-    await card.getByRole('button', { name: `Delete ${name}`, exact: true }).click();
-  }
+/** Presses the card's Delete button (desktop and phone cards both have one). */
+async function pressDelete(card: Locator, name: string): Promise<void> {
+  await card.getByRole('button', { name: `Delete ${name}`, exact: true }).click();
 }
 
 /**
@@ -50,7 +45,7 @@ test.describe('delete profile', () => {
     await loginAsAdmin();
     await expect(profileRows(page)).toHaveCount(1);
 
-    await pressDelete(page, profileRows(page).first(), 'Seed Profile 01');
+    await pressDelete(profileRows(page).first(), 'Seed Profile 01');
 
     // No dialog. The card stays, dimmed, with a countdown and its own Undo; nothing is deleted yet.
     await expect(page.locator('app-confirm-dialog')).toHaveCount(0);
@@ -88,7 +83,7 @@ test.describe('delete profile', () => {
     await loginAsAdmin();
     await expect(profileRows(page)).toHaveCount(1);
 
-    await pressDelete(page, profileRows(page).first(), 'Seed Profile 01', true);
+    await pressDelete(profileRows(page).first(), 'Seed Profile 01');
 
     const strip = pendingStrip(profileRows(page).first());
     await expect(strip).toContainText(/Deleting in [1-6]s/);
@@ -110,7 +105,7 @@ test.describe('delete profile', () => {
     await loginAsAdmin();
     await expect(profileRows(page)).toHaveCount(1);
 
-    await pressDelete(page, profileRows(page).first(), 'Seed Profile 01');
+    await pressDelete(profileRows(page).first(), 'Seed Profile 01');
     await pendingStrip(profileRows(page).first())
       .getByRole('button', { name: 'Undo delete of Seed Profile 01' })
       .click();
@@ -167,7 +162,7 @@ test.describe('delete profile', () => {
 
     // Waiting longest first, so the rows are 01, 02, 03. Delete 03, then 02.
     for (const name of ['Seed Profile 03', 'Seed Profile 02']) {
-      await pressDelete(page, profileRows(page).filter({ hasText: name }), name);
+      await pressDelete(profileRows(page).filter({ hasText: name }), name);
       await expect(pendingStrip(profileRows(page).filter({ hasText: name }))).toHaveCount(1);
     }
     await expect(profilesTotal(page)).toHaveText(/^3 profiles$/);
@@ -194,7 +189,7 @@ test.describe('delete profile', () => {
     await loginAsAdmin();
     await expect(profileRows(page)).toHaveCount(1);
 
-    await pressDelete(page, profileRows(page).first(), 'Seed Profile 01');
+    await pressDelete(profileRows(page).first(), 'Seed Profile 01');
     await expect(pendingStrip(profileRows(page).first())).toHaveCount(1);
 
     await page.getByRole('button', { name: 'Account menu' }).click();
@@ -219,7 +214,7 @@ test.describe('delete profile', () => {
     // The default Active filter hides the Accepted profile.
     await expect(profileRows(page)).toHaveCount(1);
 
-    await pressDelete(page, profileRows(page).filter({ hasText: 'Delete Me' }), 'Delete Me');
+    await pressDelete(profileRows(page).filter({ hasText: 'Delete Me' }), 'Delete Me');
     await expect(pendingStrip(profileRows(page).filter({ hasText: 'Delete Me' }))).toHaveCount(1);
 
     // It is still stored, so under the filter that matches it the card is still listed (pending).
@@ -252,7 +247,7 @@ test.describe('delete profile', () => {
     await expect(profileRows(page)).toHaveCount(13);
     await expect(showMoreButton(page)).toHaveCount(0);
 
-    await pressDelete(page, profileRows(page).last(), 'Seed Profile 13');
+    await pressDelete(profileRows(page).last(), 'Seed Profile 13');
 
     // The card stays, pending, and still counts in the total.
     await expect(pendingStrip(profileRows(page).last())).toHaveCount(1);
@@ -278,7 +273,7 @@ test.describe('delete profile', () => {
     await expect(profileRows(page)).toHaveCount(12);
     await expect(showMoreButton(page)).toHaveText('Show 2 more');
 
-    await pressDelete(page, profileRows(page).first(), 'Seed Profile 01');
+    await pressDelete(profileRows(page).first(), 'Seed Profile 01');
     await expect(profilesTotal(page)).toHaveText(/^14 profiles$/);
 
     await letDeleteFinish(page, 13);

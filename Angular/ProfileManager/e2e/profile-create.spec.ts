@@ -36,8 +36,12 @@ test.describe('create profile', () => {
     await expect(page.getByText('Profile added successfully')).toBeVisible();
     await expect(profileRows(page)).toHaveCount(1);
     await expect(profileRows(page).first()).toContainText('Anjali Kumar');
-    // The loosely typed number is persisted in the canonical +91 form.
-    await expect(profileRows(page).first()).toContainText('+919876543210');
+    // The loosely typed number is shown the way people read it; it is persisted as +91 (checked
+    // in the round-trip test below).
+    await expect(profileRows(page).first()).toContainText('98765 43210');
+    expect((await readStoredProfiles())[0]['mobileNumber']).toEqual({
+      stringValue: '+919876543210',
+    });
     await expect(profilesTotal(page)).toHaveText(/^1 profile$/);
   });
 
@@ -88,7 +92,10 @@ test.describe('create profile', () => {
     await expect(dialog.getByRole('heading', { name: 'View Profile' })).toBeVisible();
     await expect(dialog.getByText('Round Trip').first()).toBeVisible();
     await expect(dialog.getByText('M-ROUND-1').first()).toBeVisible();
-    await expect(dialog.getByText('+919876543210').first()).toBeVisible();
+    // The drawer shows the number as people read it; the copy button's accessible name says so.
+    await expect(
+      dialog.getByRole('button', { name: 'Copy number of Round Trip, 98765 43210' }),
+    ).toBeVisible();
     await expect(dialog.getByText(PROFILE_STATUS.MEETING_SCHEDULED).first()).toBeVisible();
     await expect(dialog.getByText(ARIES_LABEL)).toBeVisible();
     await expect(dialog.getByText(`Bharani (${STAR_SCORES.Bharani})`)).toBeVisible();

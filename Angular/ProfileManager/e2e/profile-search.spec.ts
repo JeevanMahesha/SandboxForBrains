@@ -109,7 +109,10 @@ test.describe('toolbar search', () => {
     await searchBox(page).fill(nonCanonicalInput);
     await expect(profileRows(page)).toHaveCount(1);
     await expect(profileRows(page).first()).toContainText('Phone Target');
-    await expect(profileRows(page).first()).toContainText(target.mobileNumber);
+    // The card shows the stored +91 number as "98765 43200".
+    await expect(profileRows(page).first()).toContainText(
+      `${national.slice(0, 5)} ${national.slice(5)}`,
+    );
   });
 
   test('finds a profile by phone typed with spaces, a +91 prefix or no country code', async ({

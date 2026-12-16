@@ -2,6 +2,7 @@ import { ARIES_LABEL } from './support/constants';
 import type { Page } from '@playwright/test';
 import { PROFILE_STATUS } from '../src/app/constant/common.const';
 import { toCanonicalMobileNumber } from '../src/app/utils/mobile-number.util';
+import { readStoredProfiles } from './support/emulator';
 import {
   expect,
   fillWizardProfile,
@@ -49,7 +50,15 @@ test.describe('mobile number formats', () => {
       await page.getByRole('button', { name: 'Create profile' }).click();
 
       await expect(page.getByText('Profile added successfully')).toBeVisible();
-      await expect(profileRows(page).first()).toContainText(expectedCanonical!);
+      // The card shows the canonical number the way people read it ("98765 43211")...
+      const national = expectedCanonical!.replace('+91', '');
+      await expect(profileRows(page).first()).toContainText(
+        `${national.slice(0, 5)} ${national.slice(5)}`,
+      );
+      // ...and the stored value is the canonical +91 form.
+      await expect
+        .poll(async () => (await readStoredProfiles()).map((p) => p['mobileNumber']))
+        .toContainEqual({ stringValue: expectedCanonical });
     });
   }
 

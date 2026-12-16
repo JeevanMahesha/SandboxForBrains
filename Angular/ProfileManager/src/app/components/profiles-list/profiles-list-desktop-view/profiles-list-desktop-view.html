@@ -41,15 +41,6 @@
               >
                 {{ profile.name }}
               </h2>
-              <button
-                type="button"
-                class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex max-w-full items-center gap-1 rounded text-xs leading-4 outline-none focus-visible:ring-[3px]"
-                [attr.aria-label]="`${profile.matrimonyId}, copy matrimony ID of ${profile.name}`"
-                (click)="copyToClipboard(profile.matrimonyId, 'Matrimony ID')"
-              >
-                {{ profile.matrimonyId }}
-                <ng-icon hlm name="lucideCopy" size="xs" />
-              </button>
             </div>
             <span
               class="flex shrink-0"
@@ -93,46 +84,62 @@
             </span>
           </div>
 
-          <!-- Mobile number + contact actions -->
-          <div class="bg-muted/40 flex h-10 items-center justify-between gap-2 rounded-lg px-3">
-            <span class="min-w-0 truncate text-sm">{{ profile.mobileNumber }}</span>
-            <div class="-mr-2 flex shrink-0 items-center">
-              <button
-                type="button"
-                hlmBtn
-                hlmTooltip="Copy"
-                variant="ghost"
-                size="icon-sm"
-                [attr.aria-label]="`Copy mobile number of ${profile.name}`"
-                (click)="copyToClipboard(profile.mobileNumber, 'Mobile Number')"
-              >
-                <ng-icon hlm name="lucideCopy" size="sm" />
-              </button>
-              <a
-                hlmBtn
-                hlmTooltip="Call"
-                variant="ghost"
-                size="icon-sm"
-                [attr.aria-label]="`Call ${profile.name}`"
-                [href]="profile.mobileNumber | mobileUrl: 'tel'"
-              >
-                <ng-icon hlm name="lucidePhone" size="sm" />
-              </a>
-              <a
-                hlmBtn
-                hlmTooltip="WhatsApp"
-                variant="ghost"
-                size="icon-sm"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-success"
-                [attr.aria-label]="`WhatsApp ${profile.name}`"
-                [href]="profile.mobileNumber | mobileUrl: 'whatsapp'"
-              >
-                <ng-icon hlm name="lucideMessageCircle" size="sm" />
-              </a>
-            </div>
+          <!-- One-click contact: copy ID, copy number, call, WhatsApp (decision 10) -->
+          <div class="flex items-center gap-1.5">
+            <app-copy-button
+              class="flex-1"
+              what="ID"
+              [value]="profile.matrimonyId"
+              [profileName]="profile.name"
+            />
+            <app-copy-button
+              class="flex-1"
+              what="Number"
+              [value]="profile.mobileNumber"
+              [text]="profile.mobileNumber | displayMobile"
+              [profileName]="profile.name"
+            />
+            <a
+              hlmBtn
+              hlmTooltip="Call"
+              variant="outline"
+              size="icon-sm"
+              [attr.aria-label]="`Call ${profile.name}`"
+              [href]="profile.mobileNumber | mobileUrl: 'tel'"
+              (click)="recordContact(profile.id)"
+            >
+              <ng-icon hlm name="lucidePhone" size="sm" />
+            </a>
+            <a
+              hlmBtn
+              hlmTooltip="WhatsApp"
+              variant="outline"
+              size="icon-sm"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-success hover:text-success"
+              [attr.aria-label]="`WhatsApp ${profile.name}`"
+              [href]="profile.mobileNumber | mobileUrl: 'whatsapp'"
+              (click)="recordContact(profile.id)"
+            >
+              <ng-icon hlm name="lucideMessageCircle" size="sm" />
+            </a>
           </div>
+
+          <!-- The usual next status in one click (decision 13); the pill still allows any -->
+          @if (nextStatusLabel(profile); as next) {
+            <button
+              type="button"
+              hlmBtn
+              variant="outline"
+              size="sm"
+              class="w-full"
+              (click)="moveToNextStatus(profile)"
+            >
+              Move to {{ next }}
+              <ng-icon hlm name="lucideArrowRight" size="sm" />
+            </button>
+          }
 
           <!-- Footer actions -->
           <div class="border-border flex items-center gap-2 border-t pt-3">

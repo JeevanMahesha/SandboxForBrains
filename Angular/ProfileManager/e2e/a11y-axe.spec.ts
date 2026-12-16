@@ -94,13 +94,7 @@ for (const theme of ['light', 'dark'] as const) {
 
       test('the edit drawer (details and notes)', async ({ page }) => {
         const card = profileRows(page).first();
-        if (viewportName === 'phone') {
-          // On a phone Edit lives in the card's kebab menu.
-          await card.getByRole('button', { name: 'More actions' }).click();
-          await page.getByRole('menuitem', { name: 'Edit' }).click();
-        } else {
-          await card.getByRole('button', { name: /^Edit/ }).click();
-        }
+        await card.getByRole('button', { name: /^Edit/ }).click();
         const dialog = page.getByRole('dialog');
         await expect(dialog.getByRole('heading', { name: 'Edit Profile' })).toBeVisible();
         expect(await seriousViolations(page), 'details tab').toEqual([]);

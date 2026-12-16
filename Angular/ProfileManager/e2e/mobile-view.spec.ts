@@ -31,17 +31,16 @@ test.describe('mobile view', () => {
     await expect(page.getByTestId('profile-card')).toHaveCount(1);
     await expect(page.locator('app-profiles-list-desktop-view')).toHaveCount(0);
 
-    // Tapping the card itself opens the read-only drawer.
-    await card.click();
+    // Tapping the card itself, away from its controls, opens the read-only drawer.
+    await card.click({ position: { x: 8, y: 8 } });
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: 'View Profile' })).toBeVisible();
     // The sheet has both a footer "Close" button and an icon-only close control sharing the
     // same accessible name — scope to the footer one to avoid a strict-mode violation.
     await dialog.getByRole('button', { name: 'Close' }).first().click();
 
-    // The card's own kebab menu opens Edit without also triggering the card's click handler.
-    await card.getByRole('button', { name: 'More actions' }).click();
-    await page.getByRole('menuitem', { name: 'Edit' }).click();
+    // The card's own Edit button opens Edit (not View) without the card's tap-to-view also firing.
+    await card.getByRole('button', { name: 'Edit Mobile Card Profile', exact: true }).click();
     await expect(dialog.getByRole('heading', { name: 'Edit Profile' })).toBeVisible();
   });
 
@@ -201,8 +200,8 @@ test.describe('phone status chip row', () => {
 
 test.describe('mobile tap targets', () => {
   /**
-   * The tappable size of a control: its own box, or the box of an invisible `::after` hit area
-   * when it enlarges one (the matrimony-ID and drawer copy buttons keep their small look).
+   * The tappable size of a control: its own box, or the box of an absolutely positioned `::after`
+   * hit area when it enlarges one.
    */
   const tapSize = (control: Locator) =>
     control.evaluate((element) => {
@@ -216,7 +215,7 @@ test.describe('mobile tap targets', () => {
       };
     });
 
-  test('card and drawer copy/call/WhatsApp controls are at least 44x44 to tap', async ({
+  test('card and drawer copy/call/WhatsApp/move controls are big enough to tap (44px)', async ({
     page,
     loginAsAdmin,
   }) => {
@@ -225,31 +224,42 @@ test.describe('mobile tap targets', () => {
     const card = page.getByTestId('profile-card').first();
     await expect(card).toBeVisible();
 
-    const cardControls = [
-      card.getByRole('button', { name: 'Copy matrimony ID' }),
-      card.getByRole('button', { name: 'Copy mobile number' }),
-      card.getByRole('link', { name: 'Call' }),
-      card.getByRole('link', { name: 'WhatsApp' }),
+    const who = 'Tap Target Profile';
+    // Icon controls are 44px squares; the full-width `lg` buttons are raised to 44px below `md`
+    // (`max-md:h-11`) and are far wider than that.
+    const ICON = 44;
+    const LG = 44;
+    const cardControls: [Locator, number][] = [
+      [card.getByRole('link', { name: `Call ${who}` }), ICON],
+      [card.getByRole('link', { name: `WhatsApp ${who}` }), ICON],
+      [card.getByRole('button', { name: `Delete ${who}`, exact: true }), ICON],
+      [card.getByRole('button', { name: `Copy ID of ${who}, M1000` }), LG],
+      [card.getByRole('button', { name: `Copy number of ${who}, 98765 43200` }), LG],
+      [card.getByRole('button', { name: /^Move to Contacted/ }), LG],
+      [card.getByRole('button', { name: `View ${who}`, exact: true }), LG],
+      [card.getByRole('button', { name: `Edit ${who}`, exact: true }), LG],
     ];
-    for (const control of cardControls) {
+    for (const [control, min] of cardControls) {
       const size = await tapSize(control);
-      expect(
-        size.width,
-        (await control.getAttribute('aria-label')) ?? undefined,
-      ).toBeGreaterThanOrEqual(44);
-      expect(
-        size.height,
-        (await control.getAttribute('aria-label')) ?? undefined,
-      ).toBeGreaterThanOrEqual(44);
+      const label = `card: ${(await control.getAttribute('aria-label')) ?? (await control.textContent())}`;
+      expect(size.width, label).toBeGreaterThanOrEqual(min);
+      expect(size.height, label).toBeGreaterThanOrEqual(min);
     }
 
-    await card.click();
+    await card.getByRole('button', { name: `View ${who}`, exact: true }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: 'View Profile' })).toBeVisible();
-    for (const name of ['Copy mobile number', 'Copy matrimony ID']) {
-      const size = await tapSize(dialog.getByRole('button', { name }));
-      expect(size.width, name).toBeGreaterThanOrEqual(44);
-      expect(size.height, name).toBeGreaterThanOrEqual(44);
+    const drawerControls = [
+      dialog.getByRole('link', { name: 'Call', exact: true }),
+      dialog.getByRole('link', { name: 'WhatsApp', exact: true }),
+      dialog.getByRole('button', { name: `Copy ID of ${who}, M1000` }),
+      dialog.getByRole('button', { name: `Copy number of ${who}, 98765 43200` }),
+    ];
+    for (const control of drawerControls) {
+      const size = await tapSize(control);
+      const label = `drawer: ${(await control.getAttribute('aria-label')) ?? (await control.textContent())}`;
+      expect(size.width, label).toBeGreaterThanOrEqual(LG);
+      expect(size.height, label).toBeGreaterThanOrEqual(LG);
     }
   });
 });
@@ -280,11 +290,13 @@ test.describe('phone card keyboard and semantics', () => {
 
     // Dispatched keydowns (not real key presses) so the WhatsApp link does not open a new tab.
     const controls: [string, Locator][] = [
-      ['Copy matrimony ID', card.getByRole('button', { name: 'Copy matrimony ID' })],
-      ['Copy mobile number', card.getByRole('button', { name: 'Copy mobile number' })],
-      ['Call', card.getByRole('link', { name: 'Call' })],
-      ['WhatsApp', card.getByRole('link', { name: 'WhatsApp' })],
-      ['More actions', card.getByRole('button', { name: 'More actions' })],
+      ['Copy ID', card.getByRole('button', { name: /^Copy ID of/ })],
+      ['Copy number', card.getByRole('button', { name: /^Copy number of/ })],
+      ['Call', card.getByRole('link', { name: /^Call / })],
+      ['WhatsApp', card.getByRole('link', { name: /^WhatsApp / })],
+      ['Move to', card.getByRole('button', { name: /^Move to / })],
+      ['Edit', card.getByRole('button', { name: /^Edit / })],
+      ['Delete', card.getByRole('button', { name: /^Delete / })],
     ];
     for (const [name, control] of controls) {
       await control.dispatchEvent('keydown', { key: 'Enter' });

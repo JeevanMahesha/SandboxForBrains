@@ -1,5 +1,6 @@
-import { Service, inject, signal } from '@angular/core';
+import { ErrorHandler, Service, inject, signal } from '@angular/core';
 import { toast } from '@spartan-ng/brain/sonner';
+import { NEXT_STATUS, PROFILE_STATUS, ProfileStatusKey } from '../constant/common.const';
 import { ToolbarAction } from '../models/toolbar.model';
 import { PendingDeleteState, ProfilesService } from './profiles.service';
 
@@ -10,6 +11,7 @@ import { PendingDeleteState, ProfilesService } from './profiles.service';
 @Service()
 export class ProfileActionsService {
   private readonly profiles = inject(ProfilesService);
+  private readonly errorHandler = inject(ErrorHandler);
   private readonly writableUndoFocusRequest = signal<string | null>(null);
 
   /** `view` and `edit` open the drawer; `delete` deletes at once, with a short Undo. */
@@ -61,15 +63,60 @@ export class ProfileActionsService {
     return true;
   }
 
-  copyToClipboard(value: string | null | undefined, label: string): void {
-    if (!value) return;
-    navigator.clipboard.writeText(value).then(
-      () => {
-        toast.success(`${label} copied to clipboard!`);
-      },
-      () => {
-        toast.error(`Failed to copy ${label.toLowerCase()}`);
-      },
-    );
+  /**
+   * Copies an ID or a number in one click and says so: "ID copied · KM-20431". Resolves true when
+   * it worked, so the button can show its tick.
+   */
+  async copy(value: string | null | undefined, what: 'ID' | 'Number'): Promise<boolean> {
+    if (!value) return false;
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch (error) {
+      this.errorHandler.handleError(error);
+      toast.error(`Could not copy the ${what === 'ID' ? 'ID' : 'number'}`);
+      return false;
+    }
+    toast.success(`${what} copied`, { description: value });
+    return true;
+  }
+
+  /** A call or WhatsApp tap: counts as contact for "waiting longest" (never blocks the link). */
+  recordContact(id: string | number | null | undefined): void {
+    if (id != null) void this.profiles.recordContact(String(id));
+  }
+
+  /** The "Move to ..." target for a status, or undefined for a finished one. */
+  nextStatus(statusId: ProfileStatusKey | null | undefined): ProfileStatusKey | undefined {
+    return statusId ? NEXT_STATUS[statusId] : undefined;
+  }
+
+  /**
+   * A card's one-click "Move to ...": the same optimistic status change as the status pill, with
+   * Undo in the toast.
+   */
+  async moveToNextStatus(id: string, current: ProfileStatusKey): Promise<void> {
+    const next = this.nextStatus(current);
+    if (!next) return;
+    try {
+      await this.profiles.updateProfileStatus(id, next);
+    } catch (error) {
+      this.errorHandler.handleError(error);
+      toast.error('Failed to update status');
+      return;
+    }
+    toast.success(`Moved to ${PROFILE_STATUS[next]}`, {
+      duration: 6000,
+      action: { label: 'Undo', onClick: () => void this.undoMove(id, current) },
+    });
+  }
+
+  private async undoMove(id: string, previous: ProfileStatusKey): Promise<void> {
+    try {
+      await this.profiles.updateProfileStatus(id, previous);
+      toast.success(`Status restored to ${PROFILE_STATUS[previous]}`);
+    } catch (error) {
+      this.errorHandler.handleError(error);
+      toast.error('Failed to undo status change');
+    }
   }
 }

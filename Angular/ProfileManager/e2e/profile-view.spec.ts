@@ -12,7 +12,7 @@ import {
 const ASHWINI_LABEL = `Ashwini (${STAR_SCORES.Ashwini})`;
 
 test.describe('view profile drawer', () => {
-  test('call and WhatsApp links use the stored number and a neutral, unprefilled chat', async ({
+  test('call and WhatsApp links use the stored number, and WhatsApp prefills an editable greeting', async ({
     page,
     loginAsAdmin,
   }) => {
@@ -25,7 +25,7 @@ test.describe('view profile drawer', () => {
 
     await expect(dialog.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute(
       'href',
-      'https://wa.me/919876543210',
+      'https://wa.me/919876543210?text=Hello%2C%20this%20is%20Jeevan.',
     );
     await expect(dialog.getByRole('link', { name: 'Call' })).toHaveAttribute(
       'href',

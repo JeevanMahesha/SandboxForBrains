@@ -235,6 +235,23 @@ export const ACTIVE_STATUSES: readonly ProfileStatusKey[] = (
 ).filter((key) => !FINISHED_STATUSES.includes(key));
 
 /**
+ * The usual next status, for a card's one-click "Move to ..." button (mockups/ux-decisions.md,
+ * decision 13). Finished statuses have none. Any status can still be picked from the status pill.
+ */
+export const NEXT_STATUS: Partial<Record<ProfileStatusKey, ProfileStatusKey>> = {
+  NEW: 'CONTACTED',
+  NEED_TO_CONTACT: 'CONTACTED',
+  SHARE_BY_RM: 'CONTACTED',
+  PROFILE_SHARED: 'CONTACTED',
+  ON_HOLD: 'CONTACTED',
+  CONTACTED: 'MEETING_SCHEDULED',
+  MEETING_SCHEDULED: 'ACCEPTED',
+};
+
+/** Typed into every WhatsApp chat the app opens (decision 12); editable before sending. */
+export const WHATSAPP_GREETING = 'Hello, this is Jeevan.';
+
+/**
  * Single source of truth for every per-status color used across the app: the
  * list/drawer badge, the select-dropdown dot, and the mobile card's accent
  * border. Kept as one map (rather than one per use site) so a status's color

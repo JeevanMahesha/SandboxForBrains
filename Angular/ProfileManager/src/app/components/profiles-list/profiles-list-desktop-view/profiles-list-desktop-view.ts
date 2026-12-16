@@ -1,7 +1,7 @@
 import { Component, inject, input } from '@angular/core';
 import { provideIcons } from '@ng-icons/core';
 import {
-  lucideCopy,
+  lucideArrowRight,
   lucideEye,
   lucideMapPin,
   lucideMessageCircle,
@@ -28,7 +28,10 @@ import { HlmSkeleton } from '@spartan-ng/helm/skeleton';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { ProfileDetail } from '../../../models/profile.model';
 import { ToolbarAction } from '../../../models/toolbar.model';
+import { DisplayMobilePipe } from '../../../pipes/display-mobile.pipe';
 import { MobileUrlPipe } from '../../../pipes/mobile-url.pipe';
+import { PROFILE_STATUS, ProfileStatusKey } from '../../../constant/common.const';
+import { CopyButton } from '../../shared/copy-button/copy-button';
 import { ZodiacColorPipe } from '../../../pipes/zodiac-color.pipe';
 import { ZodiacIconPipe } from '../../../pipes/zodiac-icon.pipe';
 import { ZodiacLabelPipe } from '../../../pipes/zodiac-label.pipe';
@@ -43,6 +46,8 @@ import { ProfileActionsService } from '../../../services/profile-actions.service
 @Component({
   selector: 'app-profiles-list-desktop-view',
   imports: [
+    CopyButton,
+    DisplayMobilePipe,
     MobileUrlPipe,
     ZodiacColorPipe,
     ZodiacIconPipe,
@@ -61,7 +66,7 @@ import { ProfileActionsService } from '../../../services/profile-actions.service
   templateUrl: './profiles-list-desktop-view.html',
   providers: [
     provideIcons({
-      lucideCopy,
+      lucideArrowRight,
       lucidePhone,
       lucideMessageCircle,
       lucideSquarePen,
@@ -103,7 +108,21 @@ export class ProfilesListDesktopView {
     return this.profileActions.pendingDelete(profileId);
   }
 
-  copyToClipboard(value: string | null | undefined, label: string): void {
-    this.profileActions.copyToClipboard(value, label);
+  recordContact(profileId: ProfileDetail['id']): void {
+    this.profileActions.recordContact(profileId);
+  }
+
+  /** "Contacted", "Meeting Scheduled", ... for the "Move to" button, or '' when finished. */
+  nextStatusLabel(profile: ProfileDetail): string {
+    const next = this.profileActions.nextStatus(profile.profileStatusId);
+    return next ? PROFILE_STATUS[next] : '';
+  }
+
+  moveToNextStatus(profile: ProfileDetail): void {
+    if (profile.id == null || !profile.profileStatusId) return;
+    void this.profileActions.moveToNextStatus(
+      String(profile.id),
+      profile.profileStatusId as ProfileStatusKey,
+    );
   }
 }

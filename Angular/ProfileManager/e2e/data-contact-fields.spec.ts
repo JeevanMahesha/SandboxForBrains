@@ -81,7 +81,10 @@ test.describe('last contact and name search key', () => {
     expect(await storedTime('Typo Subject', 'lastContactedAt')).toBe(SEEDED_AT);
   });
 
-  test('a new profile gets both fields', async ({ page, loginAsAdmin }) => {
+  test('a new profile gets its search key and starts as never contacted', async ({
+    page,
+    loginAsAdmin,
+  }) => {
     await loginAsAdmin();
     await openNewProfileWizard(page);
     await fillWizardProfile(page, {
@@ -98,6 +101,7 @@ test.describe('last contact and name search key', () => {
     await expect(page.getByText('Profile added successfully')).toBeVisible();
 
     expect((await stored('Anjali Kumar', 'nameLower'))?.['stringValue']).toBe('anjali kumar');
-    expect(await storedTime('Anjali Kumar', 'lastContactedAt')).toBeGreaterThan(SEEDED_AT);
+    // Never contacted yet: null, which "waiting longest" puts first.
+    expect(await stored('Anjali Kumar', 'lastContactedAt')).toEqual({ nullValue: null });
   });
 });

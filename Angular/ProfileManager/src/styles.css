@@ -155,6 +155,14 @@ body::before {
   color: var(--muted-foreground);
 }
 
+/* A row that scrolls sideways by swipe or trackpad (the phone status chips) without a scrollbar. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @layer components {
   [data-slot='card'],
   [data-slot='sheet-content'],

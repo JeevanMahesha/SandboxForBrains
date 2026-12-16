@@ -1,8 +1,12 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, Resource } from '@angular/core';
+import { Component, computed, ErrorHandler, inject, Resource } from '@angular/core';
+import { provideIcons } from '@ng-icons/core';
+import { lucideChevronDown } from '@ng-icons/lucide';
+import { toast } from '@spartan-ng/brain/sonner';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmNumberedPagination } from '@spartan-ng/helm/pagination';
+import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmSkeleton } from '@spartan-ng/helm/skeleton';
+import { HlmSpinner } from '@spartan-ng/helm/spinner';
 import { ProfileDetail } from '../../models/profile.model';
 import { ProfilesService } from '../../services/profiles.service';
 import { Profile } from '../profile/profile';
@@ -17,15 +21,18 @@ import { ProfilesListMobileView } from './profiles-list-mobile-view/profiles-lis
     ProfilesListDesktopView,
     Profile,
     ProfilesListMobileView,
-    HlmNumberedPagination,
     HlmButton,
     HlmSkeleton,
+    HlmSpinner,
+    ...HlmIconImports,
     NgTemplateOutlet,
   ],
   templateUrl: './profiles-list.html',
+  providers: [provideIcons({ lucideChevronDown })],
 })
 export default class ProfilesList {
   readonly profileService = inject(ProfilesService);
+  private readonly errorHandler = inject(ErrorHandler);
   readonly profiles: Resource<ProfileDetail[]> = this.profileService.profiles;
   readonly isOpened = computed(() => this.profileService.drawerState().isOpen);
 
@@ -54,11 +61,17 @@ export default class ProfilesList {
     this.profileService.refreshProfiles();
   }
 
-  onPageChange(page: number): void {
-    this.profileService.setPage(page);
-  }
+  /** What "Show N more" adds: a full page, or whatever is left. */
+  readonly nextCount = computed(() =>
+    Math.min(ProfilesService.PAGE_SIZE, this.profileService.totalCount() - this.rows().length),
+  );
 
-  onPageSizeChange(size: number): void {
-    this.profileService.setPageSize(size);
+  async showMore(): Promise<void> {
+    try {
+      await this.profileService.showMore();
+    } catch (error) {
+      this.errorHandler.handleError(error);
+      toast.error('Could not load more profiles');
+    }
   }
 }

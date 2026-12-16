@@ -6,6 +6,7 @@ import {
   openNewProfileWizard,
   pickOption,
   profileRows,
+  selectStatusFilter,
   test,
   wizardContinue,
 } from './support/fixtures';
@@ -69,6 +70,8 @@ for (const theme of ['light', 'dark'] as const) {
           makeProfile(1, { name: 'Axe Rejected', profileStatusId: 'REJECTED' }),
         ]);
         await loginAsAdmin();
+        // The default Active filter hides the Rejected profile; "All" shows both.
+        await selectStatusFilter(page, 'All');
         await expect(profileRows(page)).toHaveCount(2);
         await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^(?!.*dark)/);
         // Fades and slide-ins would be scanned half-way; the scan wants the settled state.

@@ -1,7 +1,13 @@
 import { ARIES_LABEL } from './support/constants';
 import { PROFILE_STATUS, STAR_SCORES } from '../src/app/constant/common.const';
 import { clearFirestore, makeProfile, seedProfiles } from './support/emulator';
-import { expect, openProfileDrawer, profileRows, test } from './support/fixtures';
+import {
+  expect,
+  openProfileDrawer,
+  profileRows,
+  selectStatusFilter,
+  test,
+} from './support/fixtures';
 
 const ASHWINI_LABEL = `Ashwini (${STAR_SCORES.Ashwini})`;
 
@@ -42,6 +48,9 @@ test.describe('view profile drawer', () => {
       }),
     ]);
     await loginAsAdmin();
+    // The default Active filter hides Accepted profiles.
+    await selectStatusFilter(page, 'All');
+    await expect(profileRows(page)).toHaveCount(1);
 
     await openProfileDrawer(page, 'View');
     // Not scoped by accessible name: it tracks the heading, which changes to "Edit Profile" below.

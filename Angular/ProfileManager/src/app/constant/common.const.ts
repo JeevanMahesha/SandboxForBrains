@@ -224,6 +224,16 @@ export const PROFILE_STATUS = {
   SHARE_BY_RM: 'Share by RM',
 } as const;
 
+export type ProfileStatusKey = keyof typeof PROFILE_STATUS;
+
+/** Statuses that end the process; the "Active" filter (the home screen default) hides them. */
+export const FINISHED_STATUSES: readonly ProfileStatusKey[] = ['ACCEPTED', 'REJECTED'];
+
+/** Every other status: the people still being worked on. */
+export const ACTIVE_STATUSES: readonly ProfileStatusKey[] = (
+  Object.keys(PROFILE_STATUS) as ProfileStatusKey[]
+).filter((key) => !FINISHED_STATUSES.includes(key));
+
 /**
  * Single source of truth for every per-status color used across the app: the
  * list/drawer badge, the select-dropdown dot, and the mobile card's accent

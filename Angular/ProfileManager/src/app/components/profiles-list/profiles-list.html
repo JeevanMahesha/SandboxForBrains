@@ -53,21 +53,34 @@
       </div>
 
       @if (!profiles.isLoading() && !profiles.error()) {
-        <hlm-numbered-pagination
-          class="glass mt-5 block rounded-2xl p-2"
-          pageSizeLabel="Profiles per page"
-          [totalItems]="profileService.totalCount()"
-          [pageSizes]="[12, 24, 48]"
-          [currentPage]="profileService.pageState().pageIndex + 1"
-          [itemsPerPage]="profileService.pageState().pageSize"
-          (currentPageChange)="onPageChange($event)"
-          (itemsPerPageChange)="onPageSizeChange($event)"
-        >
-          <span class="text-muted-foreground text-sm" data-testid="profiles-total">
-            <b class="text-foreground">{{ profileService.totalCount() }}</b>
-            {{ profileService.totalCount() === 1 ? 'profile' : 'profiles' }}</span
-          >
-        </hlm-numbered-pagination>
+        <!-- "Show more" instead of pages: the next rows are added below (decision 7) -->
+        <div class="mt-5 flex flex-col items-center gap-2 text-sm">
+          <p class="text-muted-foreground">
+            @if (rows().length < profileService.totalCount()) {
+              Showing <b class="text-foreground tabular-nums">{{ rows().length }}</b> of
+            }
+            <span data-testid="profiles-total"
+              ><b class="text-foreground tabular-nums">{{ profileService.totalCount() }}</b>
+              {{ profileService.totalCount() === 1 ? 'profile' : 'profiles' }}</span
+            >
+          </p>
+          @if (profileService.hasMore()) {
+            <button
+              type="button"
+              hlmBtn
+              variant="outline"
+              class="w-64 max-md:h-11"
+              [disabled]="profileService.loadingMore()"
+              (click)="showMore()"
+            >
+              @if (profileService.loadingMore()) {
+                <hlm-spinner aria-hidden="true" class="text-base" />
+              }
+              Show {{ nextCount() }} more
+              <ng-icon hlm name="lucideChevronDown" size="sm" aria-hidden="true" />
+            </button>
+          }
+        </div>
       }
     </main>
   </div>

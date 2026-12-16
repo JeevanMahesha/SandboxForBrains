@@ -4,8 +4,9 @@ import {
   expect,
   expectToolbarControlsUnclipped,
   openNewProfileWizard,
-  sheetStatusButton,
-  statusFilter,
+  selectStatusFilter,
+  statusChip,
+  statusChips,
   test,
 } from './support/fixtures';
 
@@ -77,12 +78,13 @@ test.describe('mobile view', () => {
     expect(box.x + box.width).toBeGreaterThan(viewport.width - 32);
     expect(box.y + box.height).toBeGreaterThan(viewport.height - 32);
 
-    // Scrolled to the bottom, the pager must be fully visible above the floating button.
+    // Scrolled to the bottom, the profile count under the list must be fully visible above the
+    // floating button.
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    const pager = page.locator('nav[aria-label="pagination"]');
-    await expect(pager).toBeVisible();
-    const pagerBox = (await pager.boundingBox())!;
-    expect(pagerBox.y + pagerBox.height).toBeLessThanOrEqual(box.y);
+    const total = page.getByTestId('profiles-total');
+    await expect(total).toBeVisible();
+    const totalBox = (await total.boundingBox())!;
+    expect(totalBox.y + totalBox.height).toBeLessThanOrEqual(box.y);
 
     await openNewProfileWizard(page);
   });
@@ -101,12 +103,17 @@ for (const width of [768, 820, 1024, 1280]) {
   test.describe(`toolbar at ${width}px`, () => {
     test.use({ viewport: { width, height: 900 } });
 
-    test('no control is clipped and the status select is named', async ({ page, loginAsAdmin }) => {
+    test('no control is clipped and the status chip row is a named group', async ({
+      page,
+      loginAsAdmin,
+    }) => {
       await seedProfiles([makeProfile(0)]);
       await loginAsAdmin();
       await expect(page.getByTestId('profile-card')).toHaveCount(1);
 
-      await expect(statusFilter(page)).toHaveText('All statuses');
+      await expect(statusChips(page)).toBeVisible();
+      await expect(statusChip(page, 'Active')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('combobox', { name: 'Sort order' })).toBeVisible();
       await expectToolbarControlsUnclipped(page);
       expect(
         await page.evaluate(
@@ -118,20 +125,77 @@ for (const width of [768, 820, 1024, 1280]) {
   });
 }
 
-test.describe('phone Filters sheet status buttons', () => {
-  test('keep wrapped aria-pressed buttons and filter the list', async ({ page, loginAsAdmin }) => {
+test.describe('phone status chip row', () => {
+  test('is a named group of aria-pressed chips on the toolbar, Active by default, and filters the list', async ({
+    page,
+    loginAsAdmin,
+  }) => {
     await seedProfiles([
       makeProfile(0, { name: 'Acc One', profileStatusId: 'ACCEPTED' }),
       makeProfile(1, { name: 'New One', profileStatusId: 'NEW' }),
     ]);
     await loginAsAdmin();
-    await expect(page.getByTestId('profile-card')).toHaveCount(2);
-
-    await page.getByRole('button', { name: 'Filters' }).click();
-    await sheetStatusButton(page, 'Accepted').click();
-    await expect(sheetStatusButton(page, 'Accepted')).toHaveAttribute('aria-pressed', 'true');
-    await expect(sheetStatusButton(page, 'All')).toHaveAttribute('aria-pressed', 'false');
+    // Active (the default) hides the Accepted profile.
     await expect(page.getByTestId('profile-card')).toHaveCount(1);
+    await expect(page.getByTestId('profile-card').first()).toContainText('New One');
+
+    // The chips are on the toolbar itself: no need to open the Filters sheet.
+    await expect(statusChips(page)).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Filters' })).toHaveCount(0);
+    await expect(statusChip(page, 'Active')).toHaveAttribute('aria-pressed', 'true');
+    await expect(statusChip(page, 'All')).toHaveAttribute('aria-pressed', 'false');
+
+    await selectStatusFilter(page, 'Accepted');
+    await expect(statusChip(page, 'Active')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('profile-card')).toHaveCount(1);
+    await expect(page.getByTestId('profile-card').first()).toContainText('Acc One');
+
+    await selectStatusFilter(page, 'All');
+    await expect(page.getByTestId('profile-card')).toHaveCount(2);
+  });
+
+  test('scrolls sideways inside itself without widening the page or clipping other controls', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    await seedProfiles([makeProfile(0)]);
+    await loginAsAdmin();
+    await expect(page.getByTestId('profile-card')).toHaveCount(1);
+
+    const metrics = await statusChips(page).evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      overflowX: getComputedStyle(el).overflowX,
+      flexWrap: getComputedStyle(el).flexWrap,
+      pageScrolls: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    }));
+    // Eleven chips do not fit in 390px: the row scrolls (no wrap) and the page does not.
+    expect(metrics.flexWrap).toBe('nowrap');
+    expect(metrics.overflowX).toBe('auto');
+    expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
+    expect(metrics.pageScrolls, 'no horizontal page scroll').toBe(false);
+
+    // Every toolbar control other than the chips stays inside the viewport.
+    const clipped = await page.evaluate(() => {
+      const width = document.documentElement.clientWidth;
+      return Array.from(
+        document.querySelectorAll(
+          'app-toolbar button:not([role="group"] button), app-toolbar input',
+        ),
+      )
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && (r.left < -0.5 || r.right > width + 0.5);
+        })
+        .map((el) => el.getAttribute('aria-label') ?? el.textContent?.trim());
+    });
+    expect(clipped, 'toolbar controls clipped by the viewport').toEqual([]);
+
+    // A chip past the right edge can be reached and picked by scrolling the row.
+    const rejected = statusChip(page, 'Rejected');
+    await rejected.scrollIntoViewIfNeeded();
+    await rejected.click();
+    await expect(rejected).toHaveAttribute('aria-pressed', 'true');
   });
 });
 
@@ -285,6 +349,9 @@ test.describe('phone filters toolbar', () => {
     loginAsAdmin,
   }) => {
     await loginAsAdmin();
+    // Active (the default) hides the two Accepted profiles; "All" brings them back.
+    await expect(cards(page)).toHaveCount(1);
+    await selectStatusFilter(page, 'All');
     await expect(cards(page)).toHaveCount(3);
 
     await expect(search(page)).toBeVisible();
@@ -295,54 +362,59 @@ test.describe('phone filters toolbar', () => {
     await expect(cards(page).first()).toContainText('Acc Eight');
   });
 
-  test('the Filters button counts active filters and hides the count at zero', async ({
+  test('the Filters button counts the star-match filter only and hides the count at zero', async ({
     page,
     loginAsAdmin,
   }) => {
     await loginAsAdmin();
+    await expect(cards(page)).toHaveCount(1);
+    await expect(filtersButton(page)).toHaveAccessibleName('Filters');
+
+    // The status chip lives on the toolbar and never counts toward the badge.
+    await selectStatusFilter(page, 'All');
     await expect(cards(page)).toHaveCount(3);
     await expect(filtersButton(page)).toHaveAccessibleName('Filters');
 
     await filtersButton(page).click();
-    await sheetStatusButton(page, 'Accepted').click();
     await pickScore(page, '6');
-    await expect(cards(page)).toHaveCount(1);
+    await expect(cards(page)).toHaveCount(2);
     await sheet(page)
       .getByRole('button', { name: /^Show \d+ profile/ })
       .click();
     await expect(sheet(page)).toHaveCount(0);
-    await expect(filtersButton(page)).toHaveAccessibleName('Filters, 2 active');
+    await expect(filtersButton(page)).toHaveAccessibleName('Filters, 1 active');
 
-    await page.getByRole('button', { name: 'Remove filter Accepted' }).click();
     await page.getByRole('button', { name: 'Remove filter Score 6' }).click();
     await expect(filtersButton(page)).toHaveAccessibleName('Filters');
   });
 
-  test('active filters show as chips; removing one clears only that filter', async ({
+  test('the star-match filter shows as a removable chip; the status chip stays on the row', async ({
     page,
     loginAsAdmin,
   }) => {
     await loginAsAdmin();
-    await expect(cards(page)).toHaveCount(3);
+    await expect(cards(page)).toHaveCount(1);
     await expect(page.getByRole('button', { name: /^Remove filter/ })).toHaveCount(0);
 
+    await selectStatusFilter(page, 'Accepted');
+    await expect(cards(page)).toHaveCount(2);
     await filtersButton(page).click();
-    await sheetStatusButton(page, 'Accepted').click();
     await pickScore(page, '6');
     await sheet(page)
       .getByRole('button', { name: /^Show \d+ profile/ })
       .click();
 
-    await expect(page.getByRole('button', { name: 'Remove filter Accepted' })).toBeVisible();
+    // Only the score is a sheet filter: no "Accepted" removable chip.
     await expect(page.getByRole('button', { name: 'Remove filter Score 6' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Remove filter/ })).toHaveCount(1);
     await expect(cards(page)).toHaveCount(1);
 
-    // Removing the status chip keeps the score filter: Acc Six and New Six both score 6.
-    await page.getByRole('button', { name: 'Remove filter Accepted' }).click();
-    await expect(page.getByRole('button', { name: 'Remove filter Accepted' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Remove filter Score 6' })).toBeVisible();
+    // Removing the score chip keeps the status chip: both Accepted profiles show again.
+    await page.getByRole('button', { name: 'Remove filter Score 6' }).click();
+    await expect(page.getByRole('button', { name: /^Remove filter/ })).toHaveCount(0);
+    await expect(statusChip(page, 'Accepted')).toHaveAttribute('aria-pressed', 'true');
     await expect(cards(page)).toHaveCount(2);
-    await expect(filtersButton(page)).toHaveAccessibleName('Filters, 1 active');
+    await expect(filtersButton(page)).toHaveAccessibleName('Filters');
   });
 
   test('"Show N profiles" follows the live total and closes the sheet', async ({
@@ -350,13 +422,14 @@ test.describe('phone filters toolbar', () => {
     loginAsAdmin,
   }) => {
     await loginAsAdmin();
+    await selectStatusFilter(page, 'All');
     await expect(cards(page)).toHaveCount(3);
 
     await filtersButton(page).click();
     await expect(sheet(page).getByRole('button', { name: 'Show 3 profiles' })).toBeVisible();
-    await sheetStatusButton(page, 'Accepted').click();
-    await expect(sheet(page).getByRole('button', { name: 'Show 2 profiles' })).toBeVisible();
     await pickScore(page, '6');
+    await expect(sheet(page).getByRole('button', { name: 'Show 2 profiles' })).toBeVisible();
+    await pickScore(page, '8');
     const show = sheet(page).getByRole('button', { name: 'Show 1 profile' });
     await expect(show).toBeVisible();
 
@@ -365,22 +438,21 @@ test.describe('phone filters toolbar', () => {
     await expect(cards(page)).toHaveCount(1);
   });
 
-  test('Clear resets the sheet filters but keeps the typed search', async ({
+  test('Clear resets the sheet filters but keeps the typed search and the status chip', async ({
     page,
     loginAsAdmin,
   }) => {
     await loginAsAdmin();
+    await selectStatusFilter(page, 'All');
     await expect(cards(page)).toHaveCount(3);
     await search(page).fill('M1000');
     await search(page).press('Enter');
     await expect(cards(page)).toHaveCount(1);
 
     await filtersButton(page).click();
-    await sheetStatusButton(page, 'Accepted').click();
     await pickScore(page, '6');
     await sheet(page).getByRole('button', { name: 'Clear' }).click();
 
-    await expect(sheetStatusButton(page, 'All')).toHaveAttribute('aria-pressed', 'true');
     await expect(sheet(page).getByRole('combobox', { name: 'Star match score' })).toHaveText(
       'Star match score',
     );
@@ -388,6 +460,7 @@ test.describe('phone filters toolbar', () => {
       .getByRole('button', { name: /^Show \d+ profile/ })
       .click();
     await expect(page.getByRole('button', { name: /^Remove filter/ })).toHaveCount(0);
+    await expect(statusChip(page, 'All')).toHaveAttribute('aria-pressed', 'true');
     await expect(search(page)).toHaveValue('M1000');
     await expect(cards(page)).toHaveCount(1);
   });

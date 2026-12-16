@@ -4,6 +4,9 @@ import {
   openNewProfileWizard,
   openProfileDrawer,
   pickOption,
+  showMoreButton,
+  statusChip,
+  statusChips,
   test,
   wizardContinue,
 } from './support/fixtures';
@@ -62,19 +65,41 @@ test.describe('select accessible names', () => {
     await expect(sheet.getByRole('combobox', { name: 'Sort' })).toBeVisible();
   });
 
-  test('the page-size select in the pagination is named on desktop and phone', async ({
+  test('the Star Match Score select is named in the desktop toolbar', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    await loginAsAdmin();
+    await expect(page.getByRole('combobox', { name: 'Star match score' })).toBeVisible();
+  });
+
+  test('the status chip row is a named group of aria-pressed buttons on desktop and phone', async ({
     page,
     loginAsAdmin,
   }) => {
     await seedProfiles([makeProfile(0)]);
     await loginAsAdmin();
-    const pageSize = page.getByRole('combobox', { name: 'Profiles per page' });
-    await expect(pageSize).toBeVisible();
-    // It still shows the current size as its value.
-    await expect(pageSize).toContainText('12');
+    await expect(statusChips(page)).toBeVisible();
+    // Active is the default; every chip is a button with an explicit pressed state.
+    await expect(statusChip(page, 'Active')).toHaveAttribute('aria-pressed', 'true');
+    await expect(statusChip(page, 'All')).toHaveAttribute('aria-pressed', 'false');
+    // The old desktop status select is gone.
+    await expect(page.getByRole('combobox', { name: 'Profile status' })).toHaveCount(0);
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByRole('combobox', { name: 'Profiles per page' })).toBeVisible();
+    await expect(statusChips(page)).toBeVisible();
+    await expect(statusChip(page, 'Active')).toHaveAttribute('aria-pressed', 'true');
+    await expect(statusChip(page, 'All')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('"Show more" is a named button on desktop and phone', async ({ page, loginAsAdmin }) => {
+    await seedProfiles(Array.from({ length: 13 }, (_, index) => makeProfile(index)));
+    await loginAsAdmin();
+    await expect(showMoreButton(page)).toBeVisible();
+    await expect(showMoreButton(page)).toHaveAccessibleName('Show 1 more');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(showMoreButton(page)).toBeVisible();
   });
 
   test('the search box has an accessible name on desktop', async ({ page, loginAsAdmin }) => {

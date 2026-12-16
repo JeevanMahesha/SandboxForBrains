@@ -337,6 +337,13 @@ test.describe('name search key and last contact', () => {
   test('lastContactedAt is the server time', async () => {
     await assertFails(create(newProfile({ lastContactedAt: new Date('2001-01-01') })));
     await assertSucceeds(create(newProfile()));
+    // A new profile may start as "never contacted"; an existing one cannot be reset to it.
+    await assertSucceeds(
+      setDoc(doc(adminDb(), 'profiles/fresh'), newProfile({ lastContactedAt: null })),
+    );
+    await assertFails(
+      updateDoc(existing(), { lastContactedAt: null, updatedAt: serverTimestamp() }),
+    );
     // A status change or a note stamps it together with updatedAt.
     await assertSucceeds(
       updateDoc(existing(), {

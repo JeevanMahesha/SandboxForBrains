@@ -60,7 +60,7 @@ test.describe('section labels', () => {
 
     await page.getByRole('button', { name: /^Filters/ }).click();
     const sheet = page.getByRole('dialog', { name: 'Filters' });
-    for (const text of ['Sort', 'Profile Status', 'Star Match Score']) {
+    for (const text of ['Sort', 'Star Match Score']) {
       const label = sheet.getByText(text, { exact: true }).first();
       await expect(label).toBeVisible();
       expect(await typography(label), text).toEqual(reference);

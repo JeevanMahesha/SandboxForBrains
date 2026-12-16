@@ -15,7 +15,7 @@
     </button>
 
     <!-- Search: always on the toolbar. On phones it is a full-width row under the buttons. -->
-    <div class="relative order-last w-full md:order-none md:w-56 lg:w-60">
+    <div class="relative order-last w-full md:order-none md:w-64 lg:w-72">
       <ng-icon
         hlm
         name="lucideSearch"
@@ -41,40 +41,15 @@
 
     <!-- Desktop/tablet filters share the main row (contents: each control wraps on its own) -->
     <div class="hidden md:contents">
-      <div class="relative">
-        <label for="profile_status_filter" class="sr-only">Profile status</label>
-        <hlm-select [formField]="filterForm.profileStatus" [itemToString]="statusToLabel">
-          <hlm-select-trigger buttonId="profile_status_filter" [class]="statusTriggerClass()">
-            @if (filterForm.profileStatus().value(); as key) {
-              <span
-                aria-hidden="true"
-                [class]="`size-2.5 shrink-0 rounded-full ${statusDot[key]}`"
-              ></span>
-            }
-            <hlm-select-value placeholder="All statuses" />
-          </hlm-select-trigger>
-          <hlm-select-content *hlmSelectPortal>
-            <hlm-select-item [value]="null">All statuses</hlm-select-item>
-            @for (option of statusOptions; track option.key) {
-              <hlm-select-item [value]="option.key">
-                <span
-                  aria-hidden="true"
-                  [class]="`size-2.5 shrink-0 rounded-full ${option.dot}`"
-                ></span>
-                {{ option.label }}
-              </hlm-select-item>
-            }
-          </hlm-select-content>
-        </hlm-select>
-      </div>
       <label for="sort_order_filter" class="sr-only">Sort order</label>
-      <hlm-select [formField]="filterForm.viewOrderCheck" [itemToString]="sortOrderToLabel">
-        <hlm-select-trigger class="w-36" buttonId="sort_order_filter">
+      <hlm-select [formField]="filterForm.sortOrder" [itemToString]="sortOrderToLabel">
+        <hlm-select-trigger class="w-44" buttonId="sort_order_filter">
           <hlm-select-value placeholder="Sort order" />
         </hlm-select-trigger>
         <hlm-select-content *hlmSelectPortal>
-          <hlm-select-item [value]="true">Newest First</hlm-select-item>
-          <hlm-select-item [value]="false">Oldest First</hlm-select-item>
+          @for (option of sortOptions; track option.value) {
+            <hlm-select-item [value]="option.value">{{ option.label }}</hlm-select-item>
+          }
         </hlm-select-content>
       </hlm-select>
       <app-filter-selects [starMatchScore]="filterForm.starMatchScore" />
@@ -212,24 +187,12 @@
     </ng-template>
   </div>
 
-  <!-- Phones: the active filters, each removable without opening the sheet -->
+  <!-- Status chips with counts: wrap on wider screens, scroll sideways on phones -->
+  <app-status-chips [profileStatus]="filterForm.profileStatus" />
+
+  <!-- Phones: the active sheet filters, each removable without opening the sheet -->
   @if (activeFilterCount() > 0) {
     <div class="flex flex-wrap gap-2 md:hidden" role="group" aria-label="Active filters">
-      @if (filterForm.profileStatus().value(); as key) {
-        <button
-          type="button"
-          [class]="filterChipClass"
-          [attr.aria-label]="`Remove filter ${statusToLabel(key)}`"
-          (click)="filterForm.profileStatus().value.set(null)"
-        >
-          <span
-            aria-hidden="true"
-            [class]="`size-2 shrink-0 rounded-full ${statusDot[key]}`"
-          ></span>
-          {{ statusToLabel(key) }}
-          <ng-icon hlm name="lucideX" size="xs" aria-hidden="true" />
-        </button>
-      }
       @if (filterForm.starMatchScore().value(); as score) {
         <button
           type="button"
@@ -270,20 +233,16 @@
     <div class="flex flex-col gap-4">
       <div class="flex flex-col gap-2">
         <label for="sort_order_filter_sheet" class="section-label">Sort</label>
-        <hlm-select [formField]="filterForm.viewOrderCheck" [itemToString]="sortOrderToLabel">
+        <hlm-select [formField]="filterForm.sortOrder" [itemToString]="sortOrderToLabel">
           <hlm-select-trigger class="w-full" buttonId="sort_order_filter_sheet">
             <hlm-select-value placeholder="Sort order" />
           </hlm-select-trigger>
           <hlm-select-content *hlmSelectPortal>
-            <hlm-select-item [value]="true">Newest First</hlm-select-item>
-            <hlm-select-item [value]="false">Oldest First</hlm-select-item>
+            @for (option of sortOptions; track option.value) {
+              <hlm-select-item [value]="option.value">{{ option.label }}</hlm-select-item>
+            }
           </hlm-select-content>
         </hlm-select>
-      </div>
-
-      <div class="flex flex-col gap-2">
-        <span class="section-label">Profile Status</span>
-        <app-status-chips [profileStatus]="filterForm.profileStatus" />
       </div>
 
       <div class="flex flex-col gap-2">

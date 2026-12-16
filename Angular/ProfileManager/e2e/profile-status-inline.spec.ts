@@ -96,11 +96,11 @@ test.describe('inline status change (desktop)', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
-  test('rejected card stays in place until reload, then moves to the end (D5)', async ({
+  test('rejected card stays in place until reload, then leaves the Active list (D5)', async ({
     page,
     loginAsAdmin,
   }) => {
-    // Newest first: index 2 is on top.
+    // Waiting longest first: index 0 (contacted least recently) is on top.
     await seedProfiles([
       makeProfile(0, { name: 'Oldest' }),
       makeProfile(1, { name: 'Middle' }),
@@ -108,16 +108,23 @@ test.describe('inline status change (desktop)', () => {
     ]);
     await loginAsAdmin();
     await expect(profileRows(page)).toHaveCount(3);
-    await expect(profileRows(page).first()).toContainText('Newest');
+    await expect(profileRows(page).first()).toContainText('Oldest');
 
     await trigger(profileRows(page).first(), 'New').click();
     await page.getByRole('menuitem', { name: 'Rejected' }).click();
     await expect(trigger(profileRows(page).first(), 'Rejected')).toBeVisible();
-    await expect(profileRows(page).first()).toContainText('Newest');
-    await expect.poll(() => storedProfileStatus('Newest')).toBe('REJECTED');
+    await expect(profileRows(page).first()).toContainText('Oldest');
+    await expect.poll(() => storedProfileStatus('Oldest')).toBe('REJECTED');
 
+    // After a reload the default Active list no longer holds it...
     await page.reload();
-    await expect(profileRows(page).last()).toContainText('Newest');
+    await expect(profileRows(page)).toHaveCount(2);
+    await expect(profileRows(page).filter({ hasText: 'Oldest' })).toHaveCount(0);
+
+    // ...and under "All" rejected profiles always sort to the end.
+    await selectStatusFilter(page, 'All');
+    await expect(profileRows(page)).toHaveCount(3);
+    await expect(profileRows(page).last()).toContainText('Oldest');
     await expect(trigger(profileRows(page).last(), 'Rejected')).toBeVisible();
   });
 

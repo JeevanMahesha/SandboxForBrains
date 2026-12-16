@@ -7,6 +7,7 @@ import {
   profileRows,
   profilesTotal,
   selectStatusFilter,
+  showMoreButton,
   test,
 } from './support/fixtures';
 
@@ -167,7 +168,8 @@ test.describe('toolbar search', () => {
       makeProfile(1, { name: 'Accepted One', matrimonyId: 'ACC-001', profileStatusId: 'ACCEPTED' }),
     ]);
     await loginAsAdmin();
-    await expect(profileRows(page)).toHaveCount(2);
+    // The default Active filter hides the Accepted profile.
+    await expect(profileRows(page)).toHaveCount(1);
 
     const hint = page.getByText(
       'Search matches the start of a name, or the full Matrimony ID or phone number.',
@@ -199,7 +201,7 @@ test.describe('toolbar search', () => {
     await loginAsAdmin();
     await expect(profileRows(page)).toHaveCount(1);
 
-    // Changing the sort order (default is Newest First) changes the filter key, so the loader recounts through the
+    // Changing the sort order (default is Waiting longest) changes the filter key, so the loader recounts through the
     // aggregation endpoint. Failing that one call (the shape Firestore uses for a missing
     // composite index) puts the resource into its error state. The emulator never enforces
     // indexes, so this is the only way to reach that state in e2e.
@@ -217,13 +219,13 @@ test.describe('toolbar search', () => {
       });
     await page.route(AGGREGATION_URL, failAggregation);
 
-    await page.getByRole('combobox').filter({ hasText: 'Newest First' }).click();
-    await page.getByRole('option', { name: 'Oldest First', exact: true }).click();
+    await page.getByRole('combobox').filter({ hasText: 'Waiting longest' }).click();
+    await page.getByRole('option', { name: 'Newest First', exact: true }).click();
 
     const alert = page.getByRole('alert');
     await expect(alert).toContainText('Something went wrong while loading profiles.');
     await expect(alert).toContainText('The query requires an index.');
-    await expect(page.locator('nav[aria-label="pagination"]')).toHaveCount(0);
+    await expect(showMoreButton(page)).toHaveCount(0);
     // A failed load is not an empty list: no "No profiles yet / Add Profile" under the error.
     await expect(page.getByText('No profiles yet')).toHaveCount(0);
     await expect(page.getByText('No profiles found.')).toHaveCount(0);

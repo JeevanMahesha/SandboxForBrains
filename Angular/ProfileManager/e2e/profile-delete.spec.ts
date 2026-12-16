@@ -1,6 +1,13 @@
 import type { Locator, Page } from '@playwright/test';
 import { makeProfile, readStoredProfiles, seedProfiles } from './support/emulator';
-import { expect, profileRows, profilesTotal, selectStatusFilter, test } from './support/fixtures';
+import {
+  expect,
+  profileRows,
+  profilesTotal,
+  selectStatusFilter,
+  showMoreButton,
+  test,
+} from './support/fixtures';
 
 /** How long a delete stays undoable (ProfilesService.DELETE_UNDO_MS). */
 const UNDO_WINDOW_MS = 6000;
@@ -158,7 +165,7 @@ test.describe('delete profile', () => {
     await loginAsAdmin();
     await expect(profileRows(page)).toHaveCount(3);
 
-    // Newest first, so the rows are 03, 02, 01. Delete 03, then 02.
+    // Waiting longest first, so the rows are 01, 02, 03. Delete 03, then 02.
     for (const name of ['Seed Profile 03', 'Seed Profile 02']) {
       await pressDelete(page, profileRows(page).filter({ hasText: name }), name);
       await expect(pendingStrip(profileRows(page).filter({ hasText: name }))).toHaveCount(1);
@@ -174,6 +181,7 @@ test.describe('delete profile', () => {
     await expect(profileRows(page)).toHaveCount(2);
     await expect(profileRows(page).filter({ hasText: 'Seed Profile 03' })).toHaveCount(1);
     await expect(profileRows(page).filter({ hasText: 'Seed Profile 01' })).toHaveCount(1);
+    await expect(profileRows(page).filter({ hasText: 'Seed Profile 02' })).toHaveCount(0);
     await expect(profilesTotal(page)).toHaveText(/^2 profiles$/);
   });
 
@@ -208,7 +216,8 @@ test.describe('delete profile', () => {
       makeProfile(1, { name: 'Delete Me', profileStatusId: 'NEW' }),
     ]);
     await loginAsAdmin();
-    await expect(profileRows(page)).toHaveCount(2);
+    // The default Active filter hides the Accepted profile.
+    await expect(profileRows(page)).toHaveCount(1);
 
     await pressDelete(page, profileRows(page).filter({ hasText: 'Delete Me' }), 'Delete Me');
     await expect(pendingStrip(profileRows(page).filter({ hasText: 'Delete Me' }))).toHaveCount(1);
@@ -222,37 +231,67 @@ test.describe('delete profile', () => {
     await expect(profileRows(page)).toHaveCount(0);
     await expect(profilesTotal(page)).toHaveText(/^0 profiles$/);
 
-    await selectStatusFilter(page, 'All statuses');
+    await selectStatusFilter(page, 'All');
     await expect(profileRows(page)).toHaveCount(1);
     await expect(profileRows(page).first()).toContainText('Keep Me');
     await expect(profilesTotal(page)).toHaveText(/^1 profile$/);
   });
 
-  test('deleting the only row on the last page lands on the new last page once it is gone', async ({
+  test('deleting the last row after "Show more" keeps the list consistent once it is gone', async ({
     page,
     loginAsAdmin,
   }) => {
     await page.clock.install();
-    // 13 profiles with page size 12: page 2 holds exactly one row.
+    // 13 profiles with 12 shown at first: "Show more" appends exactly one row.
     await seedProfiles(Array.from({ length: 13 }, (_, index) => makeProfile(index)));
     await loginAsAdmin();
     await expect(profileRows(page)).toHaveCount(12);
 
-    const pagination = page.getByRole('navigation', { name: 'pagination' });
-    await pagination.getByText('2', { exact: true }).click();
-    await expect(profileRows(page)).toHaveCount(1);
+    await expect(showMoreButton(page)).toHaveText('Show 1 more');
+    await showMoreButton(page).click();
+    await expect(profileRows(page)).toHaveCount(13);
+    await expect(showMoreButton(page)).toHaveCount(0);
 
-    await pressDelete(page, profileRows(page).first(), 'Seed Profile 01');
+    await pressDelete(page, profileRows(page).last(), 'Seed Profile 13');
 
-    // The page is not empty while the card is still shown: it stays on page 2, pending.
-    await expect(pendingStrip(profileRows(page).first())).toHaveCount(1);
+    // The card stays, pending, and still counts in the total.
+    await expect(pendingStrip(profileRows(page).last())).toHaveCount(1);
     await expect(profilesTotal(page)).toHaveText(/^13 profiles$/);
-    await expect(pagination.locator('[aria-current="page"]')).toHaveText('2');
+    await expect(profileRows(page)).toHaveCount(13);
 
-    // Once the card has gone the list steps back to page 1 with the other 12.
+    // Once the card has gone the other 12 remain, with nothing left to show.
     await letDeleteFinish(page, 12);
     await expect(profilesTotal(page)).toHaveText(/^12 profiles$/);
     await expect(profileRows(page)).toHaveCount(12);
-    await expect(pagination.locator('[aria-current="page"]')).toHaveText('1');
+    await expect(profileRows(page).last()).toContainText('Seed Profile 12');
+    await expect(showMoreButton(page)).toHaveCount(0);
+  });
+
+  test('deleting a row from the first batch moves the rest up and Show more continues after the last shown row', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    await page.clock.install();
+    // 14 profiles: 12 shown, 2 behind "Show more".
+    await seedProfiles(Array.from({ length: 14 }, (_, index) => makeProfile(index)));
+    await loginAsAdmin();
+    await expect(profileRows(page)).toHaveCount(12);
+    await expect(showMoreButton(page)).toHaveText('Show 2 more');
+
+    await pressDelete(page, profileRows(page).first(), 'Seed Profile 01');
+    await expect(profilesTotal(page)).toHaveText(/^14 profiles$/);
+
+    await letDeleteFinish(page, 13);
+    // The row is dropped locally (the list is not re-read): the 11 rows after it moved up, 2 are
+    // still behind the button, and the total is 13.
+    await expect(profilesTotal(page)).toHaveText(/^13 profiles$/);
+    await expect(profileRows(page)).toHaveCount(11);
+    await expect(profileRows(page).first()).toContainText('Seed Profile 02');
+    await expect(showMoreButton(page)).toHaveText('Show 2 more');
+
+    await showMoreButton(page).click();
+    await expect(profileRows(page)).toHaveCount(13);
+    await expect(profileRows(page).last()).toContainText('Seed Profile 14');
+    await expect(showMoreButton(page)).toHaveCount(0);
   });
 });

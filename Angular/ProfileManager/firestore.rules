@@ -76,11 +76,13 @@ service cloud.firestore {
     }
 
     // lastContactedAt is stamped with the server time (a call/WhatsApp tap, a note, a status
-    // change). The one exception is the backfill: a document that has none yet may get its
+    // change), or null on create. The one exception is the backfill: a document that has none yet may get its
     // updatedAt (or, failing that, createdAt) copied in (scripts/backfill-profile-fields.mjs).
     function lastContactedIsValid(keys) {
       return !keys.hasAny(['lastContactedAt'])
         || request.resource.data.lastContactedAt == request.time
+        // A new profile has not been contacted yet (null sorts first in "waiting longest").
+        || (resource == null && request.resource.data.lastContactedAt == null)
         || (resource != null
           && !('lastContactedAt' in resource.data)
           && request.resource.data.lastContactedAt != null

@@ -5,7 +5,7 @@ import {
   openNewProfileWizard,
   openProfileDrawer,
   profileRows,
-  statusFilter,
+  statusChip,
   test,
 } from './support/fixtures';
 
@@ -82,13 +82,9 @@ test.describe('forced colors (Windows High Contrast)', () => {
       'card status edge',
     );
 
-    await statusFilter(page).click();
     await visible(
-      page
-        .getByRole('option', { name: 'Accepted', exact: true })
-        .locator('span[class*="rounded-full"]')
-        .first(),
-      'status filter dot',
+      statusChip(page, 'Accepted').locator('span[aria-hidden="true"]').first(),
+      'status chip dot',
     );
   });
 

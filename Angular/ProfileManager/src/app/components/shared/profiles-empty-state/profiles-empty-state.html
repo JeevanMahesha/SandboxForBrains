@@ -19,6 +19,12 @@
       <ng-icon hlm name="lucideFilterX" size="sm" />
       Clear filters
     </button>
+  } @else if (onlyFinished()) {
+    <p class="text-lg font-semibold">No active profiles</p>
+    <p class="text-muted-foreground max-w-sm text-sm">
+      Everyone is Accepted or Rejected. Add a new profile, or look through all of them.
+    </p>
+    <button type="button" hlmBtn variant="outline" (click)="showAll()">Show all profiles</button>
   } @else {
     <p class="text-lg font-semibold">No profiles yet</p>
     <p class="text-muted-foreground max-w-sm text-sm">

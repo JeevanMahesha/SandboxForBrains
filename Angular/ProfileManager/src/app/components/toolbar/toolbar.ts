@@ -36,7 +36,7 @@ import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
 import { HlmSheetImports } from '@spartan-ng/helm/sheet';
 import { HlmSpinner } from '@spartan-ng/helm/spinner';
-import { PROFILE_STATUS, PROFILE_STATUS_STYLES } from '../../constant/common.const';
+import { SortOrder } from '../../models/toolbar.model';
 import { AuthService } from '../../services/auth.service';
 import { ProfilesService } from '../../services/profiles.service';
 import { ThemeService } from '../../services/theme.service';
@@ -44,8 +44,6 @@ import { StarMatch } from '../star-match/star-match';
 import { ZodiacSigns } from '../zodiac-signs/zodiac-signs';
 import { FilterSelects } from './filter-selects/filter-selects';
 import { StatusChips } from './status-chips/status-chips';
-
-type StatusKey = keyof typeof PROFILE_STATUS;
 
 const SEARCH_DEBOUNCE_MS = 350;
 
@@ -112,22 +110,13 @@ export class Toolbar {
         return 'lucideMonitor';
     }
   });
-  readonly sortOrderToLabel = (value: boolean): string => (value ? 'Newest First' : 'Oldest First');
-  readonly statusToLabel = (value: StatusKey): string => PROFILE_STATUS[value];
-  protected readonly statusOptions = (Object.keys(PROFILE_STATUS) as StatusKey[]).map((key) => ({
-    key,
-    label: PROFILE_STATUS[key],
-    dot: PROFILE_STATUS_STYLES[key].dot,
-  }));
-  protected readonly statusDot = Object.fromEntries(
-    this.statusOptions.map((option) => [option.key, option.dot]),
-  ) as Record<StatusKey, string>;
-  /** Fixed width keeps the toolbar from jumping; a primary tint shows an active status filter. */
-  protected readonly statusTriggerClass = computed(() =>
-    this.filterForm.profileStatus().value() === null
-      ? 'w-52'
-      : 'border-primary bg-primary/10 ring-primary/30 ring-2 w-52',
-  );
+  protected readonly sortOptions: { value: SortOrder; label: string }[] = [
+    { value: 'waiting', label: 'Waiting longest' },
+    { value: 'newest', label: 'Newest First' },
+    { value: 'oldest', label: 'Oldest First' },
+  ];
+  readonly sortOrderToLabel = (value: SortOrder): string =>
+    this.sortOptions.find((option) => option.value === value)?.label ?? '';
   readonly filterForm = form(this.profileService.filterOptions, (formControl) => {
     debounce(formControl.searchQuery, searchDebouncer);
   });
@@ -143,11 +132,10 @@ export class Toolbar {
   readonly filterHasValue = this.profileService.filterHasValue;
   protected readonly totalCount = this.profileService.totalCount;
 
-  /** Filters the phone sheet owns and shows as chips: status and star-match score. */
-  readonly activeFilterCount = computed(() => {
-    const { profileStatus, starMatchScore } = this.profileService.filterOptions();
-    return (profileStatus != null ? 1 : 0) + (starMatchScore != null ? 1 : 0);
-  });
+  /** Filters the phone sheet owns and shows as removable chips: the star-match score. */
+  readonly activeFilterCount = computed(() =>
+    this.profileService.filterOptions().starMatchScore != null ? 1 : 0,
+  );
   readonly filtersLabel = computed(() => {
     const count = this.activeFilterCount();
     return count > 0 ? `Filters, ${count} active` : 'Filters';
@@ -155,7 +143,9 @@ export class Toolbar {
   /** Clear in the sheet is useful while any of its controls (filters or sort) is not default. */
   readonly sheetHasValue = computed(
     () =>
-      this.activeFilterCount() > 0 || this.profileService.filterOptions().viewOrderCheck !== true,
+      this.activeFilterCount() > 0 ||
+      this.profileService.filterOptions().sortOrder !==
+        ProfilesService.DEFAULT_FILTER_OPTIONS.sortOrder,
   );
   protected readonly filterChipClass =
     'bg-primary/10 text-primary inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium';
@@ -212,11 +202,12 @@ export class Toolbar {
     this.filterForm().reset({ ...ProfilesService.DEFAULT_FILTER_OPTIONS });
   }
 
-  /** The phone sheet's Clear: resets what the sheet shows (status, score, sort), not the search. */
+  /** The phone sheet's Clear: resets what the sheet shows (sort, score), not search or status. */
   clearSheetFilters() {
     this.filterForm().reset({
       ...ProfilesService.DEFAULT_FILTER_OPTIONS,
       searchQuery: this.filterForm.searchQuery().value(),
+      profileStatus: this.filterForm.profileStatus().value(),
     });
   }
 }

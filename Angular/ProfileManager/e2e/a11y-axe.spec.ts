@@ -15,9 +15,8 @@ import {
 // and a phone viewport. Only serious and critical violations fail the test; the "minor" and
 // "moderate" ones axe reports are noise for a suite that already has targeted a11y specs.
 //
-// axe cannot compute text contrast over translucent glass or the aurora backdrop (it reports
-// those nodes as "incomplete", never as violations), so contrast stays covered by
-// a11y-contrast.spec.ts, ui-status-badges.spec.ts and ui-zodiac-contrast.spec.ts.
+// Surfaces are solid (Midnight · Pro), so axe checks text contrast too; the targeted contrast
+// specs (a11y-contrast, ui-status-badges, ui-zodiac-contrast) cover icons and translucent tokens.
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 

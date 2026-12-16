@@ -19,7 +19,8 @@
       }
       {{ option.label }}
       @if (counts(); as counts) {
-        <span class="tabular-nums opacity-70">{{ counts[option.countKey] }}</span>
+        <!-- Dimmed counts only on outline chips: white at 70% on indigo is under 4.5:1 -->
+        <span class="tabular-nums" [class.opacity-70]="!active">{{ counts[option.countKey] }}</span>
       }
     </button>
   }

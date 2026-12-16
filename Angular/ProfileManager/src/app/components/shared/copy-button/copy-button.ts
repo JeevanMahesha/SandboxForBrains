@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { booleanAttribute, Component, computed, inject, input, signal } from '@angular/core';
 import { provideIcons } from '@ng-icons/core';
 import { lucideCheck, lucideCopy, lucideHash, lucideSmartphone } from '@ng-icons/lucide';
 import { ButtonVariants, HlmButton } from '@spartan-ng/helm/button';
@@ -25,12 +25,14 @@ const COPIED_MS = 1500;
       [attr.aria-label]="ariaLabel()"
       (click)="copy()"
     >
-      <ng-icon
-        hlm
-        size="sm"
-        class="text-muted-foreground"
-        [name]="what() === 'ID' ? 'lucideHash' : 'lucideSmartphone'"
-      />
+      @if (!compact()) {
+        <ng-icon
+          hlm
+          size="sm"
+          class="text-muted-foreground"
+          [name]="what() === 'ID' ? 'lucideHash' : 'lucideSmartphone'"
+        />
+      }
       <span class="min-w-0 truncate tabular-nums" [class.font-mono]="what() === 'ID'">{{
         text() || value()
       }}</span>
@@ -58,6 +60,11 @@ export class CopyButton {
   /** Whose ID or number, for the accessible name ("Copy ID of Kavya Menon"). */
   readonly profileName = input<string>('');
   readonly size = input<ButtonVariants['size']>('sm');
+  /**
+   * Leaves out the leading # / phone icon, for narrow rows (desktop cards, three or four a row),
+   * so an ID and a number fit in full next to Call and WhatsApp. The copy / tick icon stays.
+   */
+  readonly compact = input(false, { transform: booleanAttribute });
 
   protected readonly copied = signal(false);
   private timer: ReturnType<typeof setTimeout> | undefined;

@@ -6,7 +6,7 @@ import { expect, profileRows, selectStatusFilter, test } from './support/fixture
 // Every status pill must stay readable (WCAG 1.4.3, 4.5:1) in both themes, and must follow the
 // theme: a pale pastel block on the dark glass is the failure this guards against. Colours are
 // read from the real computed styles and composited in the browser (a 1x1 canvas) over the
-// backgrounds of the pill's ancestors. The decorative aurora backdrop is not modelled.
+// backgrounds of the pill's ancestors. The dotted page grid behind the cards is not modelled.
 
 type Rgb = [number, number, number];
 const STATUS_KEYS = Object.keys(PROFILE_STATUS) as (keyof typeof PROFILE_STATUS)[];

@@ -12,7 +12,7 @@
             <div hlmSkeleton class="h-4 w-3/4"></div>
             <div hlmSkeleton class="h-3 w-1/2"></div>
           </div>
-          <div hlmSkeleton class="size-11 rounded-full"></div>
+          <div hlmSkeleton class="h-5 w-24 self-start rounded-full"></div>
         </div>
         <div hlmSkeleton class="h-5 w-2/3"></div>
         <div hlmSkeleton class="h-8 w-full"></div>
@@ -70,15 +70,17 @@
           </div>
 
           <!-- One-click contact: copy ID, copy number, call, WhatsApp (decision 10) -->
-          <div class="flex items-center gap-1.5">
+          <div class="flex items-center gap-1">
             <app-copy-button
               class="shrink"
+              compact
               what="ID"
               [value]="profile.matrimonyId"
               [profileName]="profile.name"
             />
             <app-copy-button
               class="shrink"
+              compact
               what="Number"
               [value]="profile.mobileNumber"
               [text]="profile.mobileNumber | displayMobile"

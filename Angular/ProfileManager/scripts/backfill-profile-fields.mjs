@@ -5,21 +5,62 @@
 //
 // Only documents missing a field are touched, and only that field is written, so running it again
 // is harmless. It signs in as the admin and goes through the security rules, which allow exactly
-// this write (see lastContactedIsValid in firestore.rules). Dry run by default:
+// this write (see lastContactedIsValid in firestore.rules), so deploy the rules first. The API key
+// and project id come from src/environments/environment.ts; it asks for the admin email and
+// password (the password is not shown as you type). Dry run by default:
 //
-//   FIREBASE_API_KEY=... FIREBASE_PROJECT_ID=... ADMIN_EMAIL=... ADMIN_PASSWORD=... \
-//     node scripts/backfill-profile-fields.mjs            # report only
-//   ... node scripts/backfill-profile-fields.mjs --apply  # write
+//   node scripts/backfill-profile-fields.mjs            # report only
+//   node scripts/backfill-profile-fields.mjs --apply    # write
+//
+// FIREBASE_API_KEY, FIREBASE_PROJECT_ID, ADMIN_EMAIL and ADMIN_PASSWORD override those, if set.
+import { readFileSync } from 'node:fs';
+import { createInterface } from 'node:readline/promises';
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword } from 'firebase/auth';
 import { collection, getDocs, getFirestore, updateDoc } from 'firebase/firestore/lite';
 
 const apply = process.argv.includes('--apply');
-const { FIREBASE_API_KEY, FIREBASE_PROJECT_ID, ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
-if (!FIREBASE_API_KEY || !FIREBASE_PROJECT_ID || !ADMIN_EMAIL || !ADMIN_PASSWORD) {
-  console.error('Usage: set FIREBASE_API_KEY, FIREBASE_PROJECT_ID, ADMIN_EMAIL, ADMIN_PASSWORD.');
+
+/** Reads `key: '...'` from the (gitignored) environment.ts, so nothing has to be copied by hand. */
+function fromEnvironmentFile(key) {
+  let text;
+  try {
+    text = readFileSync(new URL('../src/environments/environment.ts', import.meta.url), 'utf8');
+  } catch {
+    return undefined;
+  }
+  return text.match(new RegExp(`\\b${key}\\s*:\\s*['"\`]([^'"\`]+)['"\`]`))?.[1];
+}
+
+/** Asks on the terminal; with `hidden`, what is typed is not shown. */
+async function ask(question, { hidden = false } = {}) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+  if (hidden) {
+    // Write the prompt itself, but none of the typed characters.
+    rl._writeToOutput = (text) => {
+      if (text.includes(question)) process.stdout.write(question);
+    };
+  }
+  const answer = await rl.question(question);
+  rl.close();
+  if (hidden) process.stdout.write('\n');
+  return answer.trim();
+}
+
+const FIREBASE_API_KEY = process.env.FIREBASE_API_KEY ?? fromEnvironmentFile('apiKey');
+const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID ?? fromEnvironmentFile('projectId');
+if (!FIREBASE_API_KEY || !FIREBASE_PROJECT_ID) {
+  console.error('No apiKey/projectId: create src/environments/environment.ts, or set');
+  console.error('FIREBASE_API_KEY and FIREBASE_PROJECT_ID.');
   process.exit(1);
 }
+if (FIREBASE_PROJECT_ID.startsWith('demo-')) {
+  console.error(`${FIREBASE_PROJECT_ID} is an emulator project; there is nothing to backfill.`);
+  process.exit(1);
+}
+console.log(`Project: ${FIREBASE_PROJECT_ID}${apply ? '' : ' (dry run)'}`);
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? (await ask('Admin email: '));
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? (await ask('Password: ', { hidden: true }));
 
 const app = initializeApp({
   apiKey: FIREBASE_API_KEY,

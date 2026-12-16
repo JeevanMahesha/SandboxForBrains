@@ -1,11 +1,12 @@
 import { STAR_SCORES, ZODIAC_LIST } from '../src/app/constant/common.const';
 import { expect, test } from './support/fixtures';
 
-// These are the toolbar's reference popovers (`app-zodiac-signs` / `app-star-match`). On
-// desktop/tablet they open from the "Zodiac signs" / "Preferred star" buttons next to "Add
-// Profile"; on phones they open (as bottom sheets) from the "More actions" menu. They are
+// These are the toolbar's reference popovers (`app-zodiac-signs` / `app-star-match`). They open
+// from the header buttons "Zodiac" (named "Zodiac signs") and "Star match" next to "Add Profile"
+// (mockups/ux-decisions.md, decision 9); on phones the same two buttons are icons and open
+// bottom sheets. They are
 // read-only lookups — not form controls — so there is nothing here to "select": the Zodiac
-// Signs popover lists every sign with its compatible stars, and the Preferred Star popover lists
+// Signs popover lists every sign with its stars and their match scores, and the Star match popover lists
 // the stars grouped by score, highest score first. Neither is wired to the profile drawer's own
 // (unrelated) `hlm-select#zodiac_sign`/`#star` fields, which are covered in the create/view specs.
 
@@ -50,6 +51,14 @@ test.describe('star match / zodiac signs popovers', () => {
       for (const star of sign.stars) {
         await expect(tile.getByText(star, { exact: true })).toBeVisible();
       }
+      // Each star badge also shows its match score.
+      for (const star of sign.stars) {
+        const badge = tile.locator('[data-slot="badge"]', {
+          has: page.getByText(star, { exact: true }),
+        });
+        await expect(badge).toContainText(String(STAR_SCORES[star as keyof typeof STAR_SCORES]));
+      }
+      await expect(tile).toContainText('Stars in this sign');
     }
 
     // Dismiss without "selecting" anything (there is nothing to select) and confirm the rest of
@@ -61,16 +70,16 @@ test.describe('star match / zodiac signs popovers', () => {
     ).toBeVisible();
   });
 
-  test('Preferred Star popover groups stars by score, highest first, and closes on outside click', async ({
+  test('Star match popover groups stars by score, highest first, and closes on outside click', async ({
     page,
     loginAsAdmin,
   }) => {
     await loginAsAdmin();
 
-    await page.locator('app-toolbar').getByRole('button', { name: 'Preferred star' }).click();
+    await page.locator('app-toolbar').getByRole('button', { name: 'Star match' }).click();
 
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByRole('heading', { name: 'Preferred Star' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Star match' })).toBeVisible();
 
     const expected = expectedStarGroups();
     const groups = dialog.getByRole('listitem');
@@ -114,7 +123,7 @@ test.describe('star match / zodiac signs popovers', () => {
     loginAsAdmin,
   }) => {
     await loginAsAdmin();
-    await page.locator('app-toolbar').getByRole('button', { name: 'Preferred star' }).click();
+    await page.locator('app-toolbar').getByRole('button', { name: 'Star match' }).click();
     const dialog = page.getByRole('dialog');
     const line = (star: string) =>
       dialog.locator('dl > div').filter({ has: page.getByText(star, { exact: true }) });
@@ -125,22 +134,24 @@ test.describe('star match / zodiac signs popovers', () => {
     await expect(line('Ashwini')).not.toContainText('Rishabam');
   });
 
-  test('on a phone both open as sheets from the More actions menu', async ({
+  test('on a phone both open as sheets from the header icon buttons', async ({
     page,
     loginAsAdmin,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await loginAsAdmin();
+    const toolbar = page.locator('app-toolbar');
 
-    // The desktop buttons are hidden on phones; the menu is the entry point.
-    await expect(
-      page.locator('app-toolbar').getByRole('button', { name: 'Zodiac signs' }),
-    ).toBeHidden();
+    // No menu in between: the two icons sit next to the account button and are 44px targets.
+    for (const name of ['Zodiac signs', 'Star match']) {
+      const box = await toolbar.getByRole('button', { name }).boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+    }
 
-    await page.locator('app-toolbar').getByRole('button', { name: 'More actions' }).click();
-    await page.getByRole('menuitem', { name: 'Preferred Star' }).click();
+    await toolbar.getByRole('button', { name: 'Star match' }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByRole('heading', { name: 'Preferred Star' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Star match' })).toBeVisible();
     await expect(dialog.getByRole('listitem')).toHaveCount(expectedStarGroups().length);
     // The sign names fit on the phone sheet: nothing overflows sideways.
     const line = dialog
@@ -151,8 +162,7 @@ test.describe('star match / zodiac signs popovers', () => {
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
 
-    await page.locator('app-toolbar').getByRole('button', { name: 'More actions' }).click();
-    await page.getByRole('menuitem', { name: 'Zodiac Signs' }).click();
+    await toolbar.getByRole('button', { name: 'Zodiac signs' }).click();
     await expect(dialog.getByRole('heading', { name: 'Zodiac Signs' })).toBeVisible();
     await expect(dialog.getByRole('listitem')).toHaveCount(Object.keys(ZODIAC_LIST).length);
   });

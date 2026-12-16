@@ -1,19 +1,5 @@
 <div class="glass flex flex-col gap-3 rounded-2xl p-3">
   <div class="flex flex-wrap items-center gap-2">
-    <!-- Theme toggle (visible on all sizes) -->
-    <button
-      type="button"
-      hlmBtn
-      variant="outline"
-      size="icon"
-      class="shrink-0 max-md:size-11"
-      [attr.aria-label]="`Theme: ${themeService.preference()}`"
-      [attr.title]="`Theme: ${themeService.preference()}`"
-      (click)="themeService.cyclePreference()"
-    >
-      <ng-icon hlm size="sm" [name]="themeIcon()" />
-    </button>
-
     <!-- Search: always on the toolbar. On phones it is a full-width row under the buttons. -->
     <div class="relative order-last w-full md:order-none md:w-64 lg:w-72">
       <ng-icon
@@ -88,77 +74,49 @@
     </button>
 
     <div class="flex items-center gap-2 md:ml-auto">
-      <!-- Desktop/tablet: the reference sheets are one click away; phones use the menu below. -->
-      <div
-        class="border-border hidden items-center gap-1 rounded-lg border p-1 md:flex"
-        role="group"
-        aria-label="Reference"
+      <!-- Zodiac and Star match, one tap away on every screen (decision 9) -->
+      <button
+        #zodiacBtn
+        type="button"
+        hlmBtn
+        variant="ghost"
+        class="max-md:size-11 max-md:px-0"
+        aria-label="Zodiac signs"
+        (click)="openZodiacSignPopover(zodiacBtn)"
       >
-        <button
-          #zodiacBtn
-          type="button"
-          hlmBtn
-          variant="ghost"
-          size="sm"
-          (click)="openZodiacSignPopover(zodiacBtn)"
-        >
-          <ng-icon hlm name="lucideSparkles" size="sm" />
-          Zodiac signs
-        </button>
-        <button
-          #starBtn
-          type="button"
-          hlmBtn
-          variant="ghost"
-          size="sm"
-          (click)="openStarMatchPopover(starBtn)"
-        >
-          <ng-icon hlm name="lucideStar" size="sm" />
-          Preferred star
-        </button>
-      </div>
-      <div class="flex">
-        <button type="button" hlmBtn class="hidden md:inline-flex" (click)="addNewProfileAction()">
-          <ng-icon hlm name="lucideUserPlus" size="sm" />
-          Add Profile
-        </button>
-        <button
-          #moreActionsBtn
-          type="button"
-          hlmBtn
-          class="px-2 max-md:size-11 md:hidden"
-          aria-label="More actions"
-          [hlmDropdownMenuTrigger]="addMenu"
-        >
-          <ng-icon hlm name="lucideChevronDown" size="sm" />
-        </button>
-      </div>
+        <ng-icon hlm name="lucideSparkles" size="sm" />
+        <span class="hidden md:inline">Zodiac</span>
+      </button>
+      <button
+        #starBtn
+        type="button"
+        hlmBtn
+        variant="ghost"
+        class="max-md:size-11 max-md:px-0"
+        aria-label="Star match"
+        (click)="openStarMatchPopover(starBtn)"
+      >
+        <ng-icon hlm name="lucideStar" size="sm" />
+        <span class="hidden md:inline">Star match</span>
+      </button>
+      <button type="button" hlmBtn class="hidden md:inline-flex" (click)="addNewProfileAction()">
+        <ng-icon hlm name="lucideUserPlus" size="sm" />
+        Add Profile
+      </button>
       @defer (when toggleStarMatch() === 'open') {
         <app-star-match
           [togglePopover]="toggleStarMatch()"
-          [attachTo]="popoverAnchor() ?? moreActionsBtn"
+          [attachTo]="popoverAnchor()"
           (starMatchHidden)="toggleStarMatch.set('closed')"
         />
       }
       @defer (when toggleZodiacSigns() === 'open') {
         <app-zodiac-signs
           [togglePopover]="toggleZodiacSigns()"
-          [attachTo]="popoverAnchor() ?? moreActionsBtn"
+          [attachTo]="popoverAnchor()"
           (zodiacSignsHidden)="toggleZodiacSigns.set('closed')"
         />
       }
-      <ng-template #addMenu>
-        <hlm-dropdown-menu class="min-w-44">
-          <button type="button" hlmDropdownMenuItem (click)="openZodiacSignPopover(moreActionsBtn)">
-            <ng-icon hlm name="lucideSparkles" size="sm" />
-            Zodiac Signs
-          </button>
-          <button type="button" hlmDropdownMenuItem (click)="openStarMatchPopover(moreActionsBtn)">
-            <ng-icon hlm name="lucideStar" size="sm" />
-            Preferred Star
-          </button>
-        </hlm-dropdown-menu>
-      </ng-template>
     </div>
 
     <!-- Account menu -->
@@ -179,6 +137,23 @@
           <div hlmDropdownMenuLabel class="truncate">{{ email }}</div>
           <hlm-dropdown-menu-separator />
         }
+        <!-- Theme lives here, not on the toolbar: it is set once, if ever (decision 3) -->
+        <div hlmDropdownMenuLabel>Theme</div>
+        <div hlmDropdownMenuGroup>
+          @for (option of themeOptions; track option.value) {
+            <button
+              type="button"
+              hlmDropdownMenuRadio
+              [checked]="themeService.preference() === option.value"
+              (triggered)="themeService.setPreference(option.value)"
+            >
+              <hlm-dropdown-menu-radio-indicator />
+              <ng-icon hlm size="sm" [name]="option.icon" />
+              {{ option.label }}
+            </button>
+          }
+        </div>
+        <hlm-dropdown-menu-separator />
         <button type="button" hlmDropdownMenuItem (click)="logout()">
           <ng-icon hlm name="lucideLogOut" size="sm" />
           Log Out

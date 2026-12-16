@@ -3,7 +3,7 @@ import { makeProfile, seedProfiles } from './support/emulator';
 import { expect, test } from './support/fixtures';
 
 // Small uppercase section labels share one look (`section-label` utility): the drawer's
-// "Horoscope"/"Notes" headings, the phone Filters sheet labels and the Preferred star popover's
+// "Horoscope"/"Notes" headings, the phone Filters sheet labels and the Star match popover's
 // "N stars" captions used to drift apart in size, weight and tracking.
 const typography = (label: Locator) =>
   label.evaluate((el) => {
@@ -40,7 +40,7 @@ test.describe('section labels', () => {
     await loginAsAdmin();
     const reference = await drawerReference(page);
 
-    await page.locator('app-toolbar').getByRole('button', { name: 'Preferred star' }).click();
+    await page.locator('app-toolbar').getByRole('button', { name: 'Star match' }).click();
     const caption = page
       .getByRole('dialog')
       .getByText(/^\s*\d+ stars?\s*$/)

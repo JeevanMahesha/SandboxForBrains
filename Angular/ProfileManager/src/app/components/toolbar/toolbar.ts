@@ -11,7 +11,6 @@ import { debounce, Debouncer, form, FormField } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 import { provideIcons } from '@ng-icons/core';
 import {
-  lucideChevronDown,
   lucideFilterX,
   lucideLogOut,
   lucideMonitor,
@@ -39,7 +38,7 @@ import { HlmSpinner } from '@spartan-ng/helm/spinner';
 import { SortOrder } from '../../models/toolbar.model';
 import { AuthService } from '../../services/auth.service';
 import { ProfilesService } from '../../services/profiles.service';
-import { ThemeService } from '../../services/theme.service';
+import { ThemePreference, ThemeService } from '../../services/theme.service';
 import { StarMatch } from '../star-match/star-match';
 import { ZodiacSigns } from '../zodiac-signs/zodiac-signs';
 import { FilterSelects } from './filter-selects/filter-selects';
@@ -80,7 +79,6 @@ const searchDebouncer: Debouncer<string> = ({ state }, abortSignal) => {
       lucideSearch,
       lucideFilterX,
       lucideUserPlus,
-      lucideChevronDown,
       lucideSparkles,
       lucideStar,
       lucideLogOut,
@@ -100,16 +98,11 @@ export class Toolbar {
   protected readonly authService = inject(AuthService);
   protected readonly themeService = inject(ThemeService);
 
-  readonly themeIcon = computed(() => {
-    switch (this.themeService.preference()) {
-      case 'light':
-        return 'lucideSun';
-      case 'dark':
-        return 'lucideMoon';
-      default:
-        return 'lucideMonitor';
-    }
-  });
+  protected readonly themeOptions: { value: ThemePreference; label: string; icon: string }[] = [
+    { value: 'system', label: 'System', icon: 'lucideMonitor' },
+    { value: 'light', label: 'Light', icon: 'lucideSun' },
+    { value: 'dark', label: 'Dark', icon: 'lucideMoon' },
+  ];
   protected readonly sortOptions: { value: SortOrder; label: string }[] = [
     { value: 'waiting', label: 'Waiting longest' },
     { value: 'newest', label: 'Newest First' },

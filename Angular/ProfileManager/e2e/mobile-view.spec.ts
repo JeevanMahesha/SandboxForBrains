@@ -91,7 +91,7 @@ test.describe('mobile view', () => {
   test('other toolbar tap targets are at least 44px tall', async ({ page, loginAsAdmin }) => {
     await seedProfiles([makeProfile(0)]);
     await loginAsAdmin();
-    for (const name of ['Filters', /^Theme/, 'Account menu']) {
+    for (const name of ['Filters', 'Zodiac signs', 'Star match', 'Account menu']) {
       const box = (await page.locator('app-toolbar').getByRole('button', { name }).boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(44);
     }

@@ -42,7 +42,7 @@ async function iconPaint(page: Page, name: string): Promise<{ icon: Rgb; surface
     .getByTestId('profile-card')
     .filter({ hasText: name })
     .evaluate((card) => {
-      const wrapper = card.querySelector('span.size-4 > span')!;
+      const wrapper = card.querySelector('span[title] > span:has(ng-icon)')!;
       const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
       ctx.canvas.width = ctx.canvas.height = 1;
       const fill = (color: string) => {

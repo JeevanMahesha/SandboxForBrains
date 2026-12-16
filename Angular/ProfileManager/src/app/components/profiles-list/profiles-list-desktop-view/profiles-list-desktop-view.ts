@@ -3,11 +3,9 @@ import { provideIcons } from '@ng-icons/core';
 import {
   lucideArrowRight,
   lucideEye,
-  lucideMapPin,
   lucideMessageCircle,
   lucidePhone,
   lucideSquarePen,
-  lucideStar,
   lucideTrash2,
   lucideZodiacAquarius,
   lucideZodiacAries,
@@ -39,8 +37,8 @@ import { ProfilesEmptyState } from '../../shared/profiles-empty-state/profiles-e
 import { ProfileAvatar } from '../../shared/profile-avatar/profile-avatar';
 import { PendingDelete } from '../../shared/pending-delete/pending-delete';
 import { StatusMenu } from '../../shared/status-menu/status-menu';
-import { ScoreRing } from '../../shared/score-ring/score-ring';
-import { ProfileStatusEdgePipe } from '../../../pipes/profile-status-edge.pipe';
+import { ScoreBadge } from '../../shared/score-badge/score-badge';
+import { ProfileSubtitlePipe } from '../../../pipes/profile-subtitle.pipe';
 import { ProfileActionsService } from '../../../services/profile-actions.service';
 
 @Component({
@@ -52,10 +50,10 @@ import { ProfileActionsService } from '../../../services/profile-actions.service
     ZodiacColorPipe,
     ZodiacIconPipe,
     ZodiacLabelPipe,
-    ProfileStatusEdgePipe,
+    ProfileSubtitlePipe,
     ProfileAvatar,
     ProfilesEmptyState,
-    ScoreRing,
+    ScoreBadge,
     HlmButton,
     StatusMenu,
     PendingDelete,
@@ -72,8 +70,6 @@ import { ProfileActionsService } from '../../../services/profile-actions.service
       lucideSquarePen,
       lucideTrash2,
       lucideEye,
-      lucideMapPin,
-      lucideStar,
       lucideZodiacAquarius,
       lucideZodiacAries,
       lucideZodiacCancer,

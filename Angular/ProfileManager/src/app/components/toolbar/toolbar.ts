@@ -21,6 +21,7 @@ import {
   lucideStar,
   lucideSun,
   lucideUser,
+  lucideUsers,
   lucideUserPlus,
   lucideX,
 } from '@ng-icons/lucide';
@@ -87,6 +88,7 @@ const searchDebouncer: Debouncer<string> = ({ state }, abortSignal) => {
       lucideMonitor,
       lucideSlidersHorizontal,
       lucideUser,
+      lucideUsers,
       lucideX,
     }),
   ],

@@ -58,7 +58,7 @@ test.describe('forced colors (Windows High Contrast)', () => {
     });
   });
 
-  test('status colour marks stay visible: the card edge and the dots next to status names', async ({
+  test('status colour marks stay visible: the dots next to status names', async ({
     page,
     loginAsAdmin,
   }) => {
@@ -76,11 +76,6 @@ test.describe('forced colors (Windows High Contrast)', () => {
         `${what} paints ${background} (${border}), the same as the ${canvas} page`,
       ).toBe(true);
     };
-
-    await visible(
-      profileRows(page).first().locator('span[aria-hidden="true"][class*="h-[3px]"]'),
-      'card status edge',
-    );
 
     await visible(
       statusChip(page, 'Accepted').locator('span[aria-hidden="true"]').first(),

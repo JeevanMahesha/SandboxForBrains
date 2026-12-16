@@ -29,76 +29,62 @@
       >
         <!-- While a delete is pending everything but the Undo strip is inert (not focusable). -->
         <div class="contents" [attr.inert]="pending ? '' : null">
-          <span aria-hidden="true" [class]="profile | profileStatusEdge"></span>
-
-          <!-- Header: avatar, name + ID, score ring -->
-          <div class="flex min-h-11 items-center gap-3">
+          <!-- Header: avatar, name, age and city, status pill (the calm card, decision 1) -->
+          <div class="flex items-start gap-3">
             <app-profile-avatar [name]="profile.name" [size]="44" />
-            <div class="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+            <div class="min-w-0 flex-1">
               <h2
-                class="w-full truncate text-base leading-tight font-semibold"
+                class="truncate text-base leading-tight font-semibold"
                 [class.line-through]="!!pending"
               >
                 {{ profile.name }}
               </h2>
+              @if (profile | profileSubtitle; as subtitle) {
+                <p class="text-muted-foreground mt-0.5 truncate text-xs">{{ subtitle }}</p>
+              }
             </div>
-            <span
-              class="flex shrink-0"
-              hlmTooltip="Compatibility score between the couple's star signs. Higher is better."
-            >
-              <app-score-ring
-                showEmpty
-                [score]="profile.starMatchScore ?? null"
-                [size]="44"
-                [describedBy]="`score-help-${profile.id}`"
-              />
-              <!-- The tooltip text, kept readable for keyboard and screen-reader users (not hover-only) -->
-              <span class="sr-only" [id]="`score-help-${profile.id}`">
-                Compatibility score between the couple's star signs. Higher is better.
-              </span>
-            </span>
-          </div>
-
-          <!-- Status, zodiac, city -->
-          <div class="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             <app-status-menu
               class="inline-flex h-6 shrink-0 items-center"
               [profileId]="`${profile.id}`"
               [statusId]="profile.profileStatusId"
             />
-            <span class="text-muted-foreground flex min-w-0 items-center gap-2">
-              <span class="grid size-4 shrink-0 place-items-center">
+          </div>
+
+          <!-- Horoscope in one line: zodiac, star, match score -->
+          <div class="flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            @if (profile.zodiacSign) {
+              <span
+                class="inline-flex items-center gap-1"
+                [attr.title]="profile.zodiacSign | zodiacLabel"
+              >
                 <span [class]="profile.zodiacSign | zodiacColor">
-                  <ng-icon hlm size="sm" [name]="profile.zodiacSign | zodiacIcon" />
+                  <ng-icon hlm size="xs" [name]="profile.zodiacSign | zodiacIcon" />
                 </span>
+                {{ profile.zodiacSign | zodiacLabel: 'short' }}
               </span>
-              <span class="truncate" [attr.title]="profile.zodiacSign | zodiacLabel">{{
-                profile.zodiacSign | zodiacLabel
-              }}</span>
-            </span>
-            <span class="text-muted-foreground flex min-w-0 items-center gap-2">
-              <span class="grid size-4 shrink-0 place-items-center">
-                <ng-icon hlm name="lucideMapPin" size="sm" />
-              </span>
-              <span class="truncate" [attr.title]="profile.city">{{ profile.city }}</span>
-            </span>
+            }
+            @if (profile.star) {
+              <span>{{ profile.star }}</span>
+            }
+            <app-score-badge [score]="profile.starMatchScore ?? null" />
           </div>
 
           <!-- One-click contact: copy ID, copy number, call, WhatsApp (decision 10) -->
           <div class="flex items-center gap-1.5">
             <app-copy-button
-              class="flex-1"
+              class="shrink"
               what="ID"
               [value]="profile.matrimonyId"
               [profileName]="profile.name"
             />
             <app-copy-button
-              class="flex-1"
+              class="shrink"
               what="Number"
               [value]="profile.mobileNumber"
               [text]="profile.mobileNumber | displayMobile"
               [profileName]="profile.name"
             />
+            <span class="flex-1"></span>
             <a
               hlmBtn
               hlmTooltip="Call"

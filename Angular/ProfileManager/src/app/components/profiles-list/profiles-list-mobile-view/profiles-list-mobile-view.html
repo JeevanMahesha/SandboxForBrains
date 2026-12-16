@@ -31,20 +31,20 @@
       >
         <!-- While a delete is pending everything but the Undo strip is inert (not focusable). -->
         <div class="contents" [attr.inert]="pending ? '' : null">
-          <span aria-hidden="true" [class]="profile | profileStatusEdge"></span>
-
-          <!-- Header: avatar, name, score ring, Call and WhatsApp -->
+          <!-- Header: avatar, name with age · star · city, Call and WhatsApp (the calm card) -->
           <div class="flex min-h-11 items-center gap-3">
             <app-profile-avatar [name]="profile.name" [size]="40" />
-            <div class="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+            <div class="min-w-0 flex-1">
               <div
-                class="w-full truncate text-base leading-tight font-semibold"
+                class="truncate text-base leading-tight font-semibold"
                 [class.line-through]="!!pending"
               >
                 {{ profile.name }}
               </div>
+              @if (profile | profileSubtitle: 'phone'; as subtitle) {
+                <div class="text-muted-foreground mt-0.5 truncate text-xs">{{ subtitle }}</div>
+              }
             </div>
-            <app-score-ring showEmpty [score]="profile.starMatchScore ?? null" [size]="40" />
             <div class="relative z-10 -my-1 flex shrink-0 items-center gap-1.5">
               <a
                 hlmBtn
@@ -71,34 +71,30 @@
             </div>
           </div>
 
-          <!-- Status, zodiac, city -->
-          <div class="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <!-- Status pill, zodiac and match score -->
+          <div class="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             <app-status-menu
               class="relative z-10 inline-flex h-6 shrink-0 items-center"
               [profileId]="`${profile.id}`"
               [statusId]="profile.profileStatusId"
             />
-            <span class="text-muted-foreground flex min-w-0 items-center gap-2">
-              <span class="grid size-4 shrink-0 place-items-center">
+            @if (profile.zodiacSign) {
+              <span
+                class="inline-flex items-center gap-1"
+                [attr.title]="profile.zodiacSign | zodiacLabel"
+              >
                 <span [class]="profile.zodiacSign | zodiacColor">
-                  <ng-icon hlm size="sm" [name]="profile.zodiacSign | zodiacIcon" />
+                  <ng-icon hlm size="xs" [name]="profile.zodiacSign | zodiacIcon" />
                 </span>
+                {{ profile.zodiacSign | zodiacLabel: 'short' }}
               </span>
-              <span class="truncate" [attr.title]="profile.zodiacSign | zodiacLabel">{{
-                profile.zodiacSign | zodiacLabel
-              }}</span>
-            </span>
-            <span class="text-muted-foreground flex min-w-0 items-center gap-2">
-              <span class="grid size-4 shrink-0 place-items-center">
-                <ng-icon hlm name="lucideMapPin" size="sm" />
-              </span>
-              <span class="truncate" [attr.title]="profile.city">{{ profile.city }}</span>
-            </span>
+            }
+            <app-score-badge [score]="profile.starMatchScore ?? null" />
           </div>
 
           <!-- One tap to copy the ID or the number (decision 10) -->
           <div class="relative z-10 flex gap-2">
-            <!-- IDs are short: the ID takes what it needs (at most 45%), the number the rest. -->
+            <!-- The number is shown in full; the ID takes what is left (at most 45%). -->
             <app-copy-button
               class="max-w-[45%] shrink"
               size="lg"

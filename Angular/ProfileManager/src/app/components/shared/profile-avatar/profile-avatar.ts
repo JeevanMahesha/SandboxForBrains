@@ -1,12 +1,12 @@
 import { Component, computed, input } from '@angular/core';
 
-/** Gradient tile showing the first letters of a profile name. */
+/** Soft tinted tile showing the first letters of a profile name (the calm look, decision 1). */
 @Component({
   selector: 'app-profile-avatar',
   template: `{{ initials() }}`,
   host: {
     class:
-      'bg-gradient-brand text-primary-foreground inline-grid shrink-0 place-items-center rounded-lg font-semibold',
+      'bg-primary/10 text-primary dark:bg-primary/25 dark:text-foreground inline-grid shrink-0 place-items-center rounded-lg font-semibold',
     '[style.width.px]': 'size()',
     '[style.height.px]': 'size()',
     '[style.font-size.px]': 'size() * 0.36',

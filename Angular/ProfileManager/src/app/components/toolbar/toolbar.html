@@ -1,21 +1,24 @@
-<div class="glass flex flex-col gap-3 rounded-2xl p-3">
-  <div class="flex flex-wrap items-center gap-2">
-    <!-- Theme toggle (visible on all sizes) -->
-    <button
-      type="button"
-      hlmBtn
-      variant="outline"
-      size="icon"
-      class="shrink-0 max-md:size-11"
-      [attr.aria-label]="`Theme: ${themeService.preference()}`"
-      [attr.title]="`Theme: ${themeService.preference()}`"
-      (click)="themeService.cyclePreference()"
+<!--
+  The header (Midnight · Pro): a dark bar on every screen size. From md up one slim row with the
+  brand, search, Zodiac, Star match, Add Profile and the account menu; on phones a big "Profiles"
+  title with icon buttons, and search with the Filters button on its own row, both in the bar.
+-->
+<header class="header-bar flex flex-wrap items-center gap-2 rounded-2xl px-4 py-3 md:flex-nowrap">
+  <h1
+    class="flex flex-1 items-center gap-2 text-2xl font-bold md:flex-none md:text-base md:font-semibold"
+  >
+    <span
+      class="bg-primary text-primary-foreground hidden size-8 place-items-center rounded-lg md:grid"
+      aria-hidden="true"
     >
-      <ng-icon hlm size="sm" [name]="themeIcon()" />
-    </button>
+      <ng-icon hlm name="lucideUsers" size="sm" />
+    </span>
+    Profiles
+  </h1>
 
-    <!-- Search: always on the toolbar. On phones it is a full-width row under the buttons. -->
-    <div class="relative order-last w-full md:order-none md:w-56 lg:w-60">
+  <!-- Search: next to the brand; on phones a full-width row (with Filters) under the title -->
+  <div class="order-last flex w-full gap-2 md:order-none md:ms-4 md:w-80 lg:w-96">
+    <div class="relative min-w-0 flex-1">
       <ng-icon
         hlm
         name="lucideSearch"
@@ -26,8 +29,8 @@
         hlmInput
         type="text"
         aria-label="Search profiles"
-        placeholder="Search by full ID or phone"
-        class="w-full pr-8 pl-8"
+        placeholder="Search name, full ID or phone"
+        class="w-full pr-8 pl-8 max-md:h-11"
         [formField]="filterForm.searchQuery"
         (keydown.enter)="flushSearch()"
       />
@@ -39,63 +42,12 @@
       }
     </div>
 
-    <!-- Desktop/tablet filters share the main row (contents: each control wraps on its own) -->
-    <div class="hidden md:contents">
-      <div class="relative">
-        <label for="profile_status_filter" class="sr-only">Profile status</label>
-        <hlm-select [formField]="filterForm.profileStatus" [itemToString]="statusToLabel">
-          <hlm-select-trigger buttonId="profile_status_filter" [class]="statusTriggerClass()">
-            @if (filterForm.profileStatus().value(); as key) {
-              <span
-                aria-hidden="true"
-                [class]="`size-2.5 shrink-0 rounded-full ${statusDot[key]}`"
-              ></span>
-            }
-            <hlm-select-value placeholder="All statuses" />
-          </hlm-select-trigger>
-          <hlm-select-content *hlmSelectPortal>
-            <hlm-select-item [value]="null">All statuses</hlm-select-item>
-            @for (option of statusOptions; track option.key) {
-              <hlm-select-item [value]="option.key">
-                <span
-                  aria-hidden="true"
-                  [class]="`size-2.5 shrink-0 rounded-full ${option.dot}`"
-                ></span>
-                {{ option.label }}
-              </hlm-select-item>
-            }
-          </hlm-select-content>
-        </hlm-select>
-      </div>
-      <label for="sort_order_filter" class="sr-only">Sort order</label>
-      <hlm-select [formField]="filterForm.viewOrderCheck" [itemToString]="sortOrderToLabel">
-        <hlm-select-trigger class="w-36" buttonId="sort_order_filter">
-          <hlm-select-value placeholder="Sort order" />
-        </hlm-select-trigger>
-        <hlm-select-content *hlmSelectPortal>
-          <hlm-select-item [value]="true">Newest First</hlm-select-item>
-          <hlm-select-item [value]="false">Oldest First</hlm-select-item>
-        </hlm-select-content>
-      </hlm-select>
-      <app-filter-selects [starMatchScore]="filterForm.starMatchScore" />
-      <button
-        type="button"
-        hlmBtn
-        variant="outline"
-        [disabled]="!filterHasValue()"
-        (click)="clearForm()"
-      >
-        <ng-icon hlm name="lucideFilterX" size="sm" />
-        Clear
-      </button>
-    </div>
-
-    <!-- Mobile: Filters button -->
+    <!-- Phones: Sort and Star match live in a bottom sheet -->
     <button
       type="button"
       hlmBtn
       variant="outline"
-      class="relative flex-1 max-md:h-11 md:hidden"
+      class="relative h-11 shrink-0 md:hidden"
       [attr.aria-label]="filtersLabel()"
       (click)="filterSheetOpen.set('open')"
     >
@@ -111,80 +63,52 @@
         </span>
       }
     </button>
+  </div>
 
-    <div class="flex items-center gap-2 md:ml-auto">
-      <!-- Desktop/tablet: the reference sheets are one click away; phones use the menu below. -->
-      <div
-        class="border-border hidden items-center gap-1 rounded-lg border p-1 md:flex"
-        role="group"
-        aria-label="Reference"
-      >
-        <button
-          #zodiacBtn
-          type="button"
-          hlmBtn
-          variant="ghost"
-          size="sm"
-          (click)="openZodiacSignPopover(zodiacBtn)"
-        >
-          <ng-icon hlm name="lucideSparkles" size="sm" />
-          Zodiac signs
-        </button>
-        <button
-          #starBtn
-          type="button"
-          hlmBtn
-          variant="ghost"
-          size="sm"
-          (click)="openStarMatchPopover(starBtn)"
-        >
-          <ng-icon hlm name="lucideStar" size="sm" />
-          Preferred star
-        </button>
-      </div>
-      <div class="flex">
-        <button type="button" hlmBtn class="hidden md:inline-flex" (click)="addNewProfileAction()">
-          <ng-icon hlm name="lucideUserPlus" size="sm" />
-          Add Profile
-        </button>
-        <button
-          #moreActionsBtn
-          type="button"
-          hlmBtn
-          class="px-2 max-md:size-11 md:hidden"
-          aria-label="More actions"
-          [hlmDropdownMenuTrigger]="addMenu"
-        >
-          <ng-icon hlm name="lucideChevronDown" size="sm" />
-        </button>
-      </div>
-      @defer (when toggleStarMatch() === 'open') {
-        <app-star-match
-          [togglePopover]="toggleStarMatch()"
-          [attachTo]="popoverAnchor() ?? moreActionsBtn"
-          (starMatchHidden)="toggleStarMatch.set('closed')"
-        />
-      }
-      @defer (when toggleZodiacSigns() === 'open') {
-        <app-zodiac-signs
-          [togglePopover]="toggleZodiacSigns()"
-          [attachTo]="popoverAnchor() ?? moreActionsBtn"
-          (zodiacSignsHidden)="toggleZodiacSigns.set('closed')"
-        />
-      }
-      <ng-template #addMenu>
-        <hlm-dropdown-menu class="min-w-44">
-          <button type="button" hlmDropdownMenuItem (click)="openZodiacSignPopover(moreActionsBtn)">
-            <ng-icon hlm name="lucideSparkles" size="sm" />
-            Zodiac Signs
-          </button>
-          <button type="button" hlmDropdownMenuItem (click)="openStarMatchPopover(moreActionsBtn)">
-            <ng-icon hlm name="lucideStar" size="sm" />
-            Preferred Star
-          </button>
-        </hlm-dropdown-menu>
-      </ng-template>
-    </div>
+  <div class="flex items-center gap-2 md:ml-auto">
+    <!-- Zodiac and Star match, one tap away on every screen (decision 9) -->
+    <button
+      #zodiacBtn
+      type="button"
+      hlmBtn
+      variant="ghost"
+      class="max-md:size-11 max-md:px-0"
+      aria-label="Zodiac signs"
+      (click)="openZodiacSignPopover(zodiacBtn)"
+    >
+      <ng-icon hlm name="lucideSparkles" size="sm" />
+      <span class="hidden md:inline">Zodiac</span>
+    </button>
+    <button
+      #starBtn
+      type="button"
+      hlmBtn
+      variant="ghost"
+      class="max-md:size-11 max-md:px-0"
+      aria-label="Star match"
+      (click)="openStarMatchPopover(starBtn)"
+    >
+      <ng-icon hlm name="lucideStar" size="sm" />
+      <span class="hidden md:inline">Star match</span>
+    </button>
+    <button type="button" hlmBtn class="hidden md:inline-flex" (click)="addNewProfileAction()">
+      <ng-icon hlm name="lucideUserPlus" size="sm" />
+      Add Profile
+    </button>
+    @defer (when toggleStarMatch() === 'open') {
+      <app-star-match
+        [togglePopover]="toggleStarMatch()"
+        [attachTo]="popoverAnchor()"
+        (starMatchHidden)="toggleStarMatch.set('closed')"
+      />
+    }
+    @defer (when toggleZodiacSigns() === 'open') {
+      <app-zodiac-signs
+        [togglePopover]="toggleZodiacSigns()"
+        [attachTo]="popoverAnchor()"
+        (zodiacSignsHidden)="toggleZodiacSigns.set('closed')"
+      />
+    }
 
     <!-- Account menu -->
     <button
@@ -192,58 +116,89 @@
       hlmBtn
       variant="outline"
       size="icon"
-      class="shrink-0 max-md:size-11"
+      class="shrink-0 rounded-full max-md:size-11"
       aria-label="Account menu"
       [hlmDropdownMenuTrigger]="accountMenu"
     >
       <ng-icon hlm name="lucideUser" size="sm" />
     </button>
-    <ng-template #accountMenu>
-      <hlm-dropdown-menu class="min-w-56">
-        @if (authService.user()?.email; as email) {
-          <div hlmDropdownMenuLabel class="truncate">{{ email }}</div>
-          <hlm-dropdown-menu-separator />
-        }
-        <button type="button" hlmDropdownMenuItem (click)="logout()">
-          <ng-icon hlm name="lucideLogOut" size="sm" />
-          Log Out
-        </button>
-      </hlm-dropdown-menu>
-    </ng-template>
   </div>
+  <ng-template #accountMenu>
+    <hlm-dropdown-menu class="min-w-56">
+      @if (authService.user()?.email; as email) {
+        <div hlmDropdownMenuLabel class="truncate">{{ email }}</div>
+        <hlm-dropdown-menu-separator />
+      }
+      <!-- Theme lives here, not on the toolbar: it is set once, if ever (decision 3) -->
+      <div hlmDropdownMenuLabel>Theme</div>
+      <div hlmDropdownMenuGroup>
+        @for (option of themeOptions; track option.value) {
+          <button
+            type="button"
+            hlmDropdownMenuRadio
+            [checked]="themeService.preference() === option.value"
+            (triggered)="themeService.setPreference(option.value)"
+          >
+            <hlm-dropdown-menu-radio-indicator />
+            <ng-icon hlm size="sm" [name]="option.icon" />
+            {{ option.label }}
+          </button>
+        }
+      </div>
+      <hlm-dropdown-menu-separator />
+      <button type="button" hlmDropdownMenuItem (click)="logout()">
+        <ng-icon hlm name="lucideLogOut" size="sm" />
+        Log Out
+      </button>
+    </hlm-dropdown-menu>
+  </ng-template>
+</header>
 
-  <!-- Phones: the active filters, each removable without opening the sheet -->
-  @if (activeFilterCount() > 0) {
-    <div class="flex flex-wrap gap-2 md:hidden" role="group" aria-label="Active filters">
-      @if (filterForm.profileStatus().value(); as key) {
-        <button
-          type="button"
-          [class]="filterChipClass"
-          [attr.aria-label]="`Remove filter ${statusToLabel(key)}`"
-          (click)="filterForm.profileStatus().value.set(null)"
-        >
-          <span
-            aria-hidden="true"
-            [class]="`size-2 shrink-0 rounded-full ${statusDot[key]}`"
-          ></span>
-          {{ statusToLabel(key) }}
-          <ng-icon hlm name="lucideX" size="xs" aria-hidden="true" />
-        </button>
-      }
-      @if (filterForm.starMatchScore().value(); as score) {
-        <button
-          type="button"
-          [class]="filterChipClass"
-          [attr.aria-label]="`Remove filter Score ${score}`"
-          (click)="filterForm.starMatchScore().value.set(null)"
-        >
-          Score {{ score }}
-          <ng-icon hlm name="lucideX" size="xs" aria-hidden="true" />
-        </button>
-      }
-    </div>
-  }
+<!-- Status chips with counts; from md up, Sort and Star match sit beside them -->
+<div class="mt-4 flex flex-col gap-3 md:flex-row md:items-start md:gap-4">
+  <app-status-chips class="min-w-0 md:flex-1" [profileStatus]="filterForm.profileStatus" />
+  <div class="hidden shrink-0 items-center gap-2 md:flex">
+    <label for="sort_order_filter" class="sr-only">Sort order</label>
+    <hlm-select [formField]="filterForm.sortOrder" [itemToString]="sortOrderToLabel">
+      <hlm-select-trigger class="w-44" buttonId="sort_order_filter">
+        <hlm-select-value placeholder="Sort order" />
+      </hlm-select-trigger>
+      <hlm-select-content *hlmSelectPortal>
+        @for (option of sortOptions; track option.value) {
+          <hlm-select-item [value]="option.value">{{ option.label }}</hlm-select-item>
+        }
+      </hlm-select-content>
+    </hlm-select>
+    <app-filter-selects [starMatchScore]="filterForm.starMatchScore" />
+    <button
+      type="button"
+      hlmBtn
+      variant="outline"
+      [disabled]="!filterHasValue()"
+      (click)="clearForm()"
+    >
+      <ng-icon hlm name="lucideFilterX" size="sm" />
+      Clear
+    </button>
+  </div>
 </div>
+
+<!-- Phones: the active sheet filters, each removable without opening the sheet -->
+@if (activeFilterCount() > 0) {
+  <div class="mt-3 flex flex-wrap gap-2 md:hidden" role="group" aria-label="Active filters">
+    @if (filterForm.starMatchScore().value(); as score) {
+      <button
+        type="button"
+        [class]="filterChipClass"
+        [attr.aria-label]="`Remove filter Score ${score}`"
+        (click)="filterForm.starMatchScore().value.set(null)"
+      >
+        Score {{ score }}
+        <ng-icon hlm name="lucideX" size="xs" aria-hidden="true" />
+      </button>
+    }
+  </div>
+}
 
 <!-- Phones: floating Add Profile button (outside .glass: backdrop-filter would trap fixed) -->
 <button
@@ -270,20 +225,16 @@
     <div class="flex flex-col gap-4">
       <div class="flex flex-col gap-2">
         <label for="sort_order_filter_sheet" class="section-label">Sort</label>
-        <hlm-select [formField]="filterForm.viewOrderCheck" [itemToString]="sortOrderToLabel">
+        <hlm-select [formField]="filterForm.sortOrder" [itemToString]="sortOrderToLabel">
           <hlm-select-trigger class="w-full" buttonId="sort_order_filter_sheet">
             <hlm-select-value placeholder="Sort order" />
           </hlm-select-trigger>
           <hlm-select-content *hlmSelectPortal>
-            <hlm-select-item [value]="true">Newest First</hlm-select-item>
-            <hlm-select-item [value]="false">Oldest First</hlm-select-item>
+            @for (option of sortOptions; track option.value) {
+              <hlm-select-item [value]="option.value">{{ option.label }}</hlm-select-item>
+            }
           </hlm-select-content>
         </hlm-select>
-      </div>
-
-      <div class="flex flex-col gap-2">
-        <span class="section-label">Profile Status</span>
-        <app-status-chips [profileStatus]="filterForm.profileStatus" />
       </div>
 
       <div class="flex flex-col gap-2">

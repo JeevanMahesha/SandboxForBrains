@@ -2,7 +2,7 @@
   <hlm-sheet side="bottom" [state]="togglePopover()" (closed)="starMatchHidden.emit()">
     <hlm-sheet-content *hlmSheetPortal class="max-h-[85vh] overflow-y-auto">
       <hlm-sheet-header>
-        <h3 hlmSheetTitle>Preferred Star</h3>
+        <h3 hlmSheetTitle>Star match</h3>
         <p hlmSheetDescription>Stars grouped by match score, highest first</p>
       </hlm-sheet-header>
       <ul class="flex flex-col gap-1 px-4 pb-4">
@@ -23,7 +23,7 @@
       class="max-h-[80vh] w-[26rem] max-w-[calc(100vw-2rem)] overflow-y-auto"
     >
       <hlm-popover-header>
-        <h3 hlmPopoverTitle>Preferred Star</h3>
+        <h3 hlmPopoverTitle>Star match</h3>
         <p hlmPopoverDescription>Stars grouped by match score, highest first</p>
       </hlm-popover-header>
       <ul class="flex flex-col gap-1">

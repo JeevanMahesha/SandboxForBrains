@@ -3,7 +3,7 @@ import { makeProfile, seedProfiles } from './support/emulator';
 import { expect, test } from './support/fixtures';
 
 // Small uppercase section labels share one look (`section-label` utility): the drawer's
-// "Contact"/"Notes" headings, the phone Filters sheet labels and the Preferred star popover's
+// "Horoscope"/"Notes" headings, the phone Filters sheet labels and the Star match popover's
 // "N stars" captions used to drift apart in size, weight and tracking.
 const typography = (label: Locator) =>
   label.evaluate((el) => {
@@ -17,12 +17,12 @@ const typography = (label: Locator) =>
     };
   });
 
-/** Opens the view drawer and returns the typography of its "Contact" heading (the reference). */
+/** Opens the view drawer and returns the typography of its "Horoscope" heading (the reference). */
 async function drawerReference(page: Page) {
   await page.getByTestId('profile-card').first().getByRole('button', { name: 'View' }).click();
   const drawer = page.getByRole('dialog');
   await expect(drawer.getByRole('heading', { name: 'View Profile' })).toBeVisible();
-  const reference = await typography(drawer.getByRole('heading', { name: 'Contact' }));
+  const reference = await typography(drawer.getByRole('heading', { name: 'Horoscope' }));
   expect(reference.textTransform).toBe('uppercase');
   expect(await typography(drawer.getByRole('heading', { name: /^Notes · / }))).toEqual(reference);
   await drawer.locator('hlm-sheet-footer').getByRole('button', { name: 'Close' }).click();
@@ -40,7 +40,7 @@ test.describe('section labels', () => {
     await loginAsAdmin();
     const reference = await drawerReference(page);
 
-    await page.locator('app-toolbar').getByRole('button', { name: 'Preferred star' }).click();
+    await page.locator('app-toolbar').getByRole('button', { name: 'Star match' }).click();
     const caption = page
       .getByRole('dialog')
       .getByText(/^\s*\d+ stars?\s*$/)
@@ -60,7 +60,7 @@ test.describe('section labels', () => {
 
     await page.getByRole('button', { name: /^Filters/ }).click();
     const sheet = page.getByRole('dialog', { name: 'Filters' });
-    for (const text of ['Sort', 'Profile Status', 'Star Match Score']) {
+    for (const text of ['Sort', 'Star Match Score']) {
       const label = sheet.getByText(text, { exact: true }).first();
       await expect(label).toBeVisible();
       expect(await typography(label), text).toEqual(reference);

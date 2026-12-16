@@ -8,7 +8,6 @@ import {
   signal,
   untracked,
   effect,
-  linkedSignal,
 } from '@angular/core';
 import { BrnDialogState } from '@spartan-ng/brain/dialog';
 import type {
@@ -18,15 +17,20 @@ import type {
   Query,
   QueryDocumentSnapshot,
 } from 'firebase/firestore/lite';
-import { PROFILE_STATUS, PROFILE_STATUS_STYLES } from '../constant/common.const';
+import {
+  ACTIVE_STATUSES,
+  PROFILE_STATUS,
+  PROFILE_STATUS_STYLES,
+  ProfileStatusKey,
+} from '../constant/common.const';
 import type { FirestoreHandle } from '../firebase/firestore';
 import { FIRESTORE } from '../firebase/provide-firebase';
 import { Comment, ProfileDetail } from '../models/profile.model';
 import { SortOption, ToolbarAction } from '../models/toolbar.model';
 import { toCanonicalMobileNumber } from '../utils/mobile-number.util';
+import { toNameSearchKey } from '../utils/name-search.util';
 import { AuthService } from './auth.service';
 
-/** The existing profile that already uses a Matrimony ID or mobile number. */
 /** `counting`: undo still possible; `deleting`: the request is in flight; `collapsing`: it worked. */
 export type PendingDeletePhase = 'counting' | 'deleting' | 'collapsing';
 
@@ -37,10 +41,14 @@ export interface PendingDeleteState {
   phase: PendingDeletePhase;
 }
 
+/** The existing profile that already uses a Matrimony ID or mobile number. */
 export interface DuplicateOwner {
   name: string;
   matrimonyId: string;
 }
+
+/** Profiles per status, plus the two groups the status chips show. */
+export type StatusCounts = Record<ProfileStatusKey | 'ACTIVE' | 'ALL', number>;
 
 @Service()
 export class ProfilesService {
@@ -49,13 +57,19 @@ export class ProfilesService {
   private loadFirestore = inject(FIRESTORE);
   private errorHandler = inject(ErrorHandler);
 
-  /** The filter state with nothing narrowed: newest first, no search, status or star match. */
+  /**
+   * The home screen: Active profiles (everything except Accepted and Rejected), the people waiting
+   * longest since the last contact first, no search or star match (mockups/ux-decisions.md, 4-6).
+   */
   static readonly DEFAULT_FILTER_OPTIONS: SortOption = {
-    viewOrderCheck: true,
+    sortOrder: 'waiting',
     searchQuery: '',
-    profileStatus: null,
+    profileStatus: 'ACTIVE',
     starMatchScore: null,
   };
+
+  /** Rows loaded at first, and added by each "Show more". */
+  static readonly PAGE_SIZE = 12;
 
   public readonly filterOptions: WritableSignal<SortOption> = signal({
     ...ProfilesService.DEFAULT_FILTER_OPTIONS,
@@ -63,50 +77,51 @@ export class ProfilesService {
 
   /** True when the sort order, search text, status or star match differ from the defaults. */
   readonly filterHasValue = computed(() => {
-    const { viewOrderCheck, searchQuery, profileStatus, starMatchScore } = this.filterOptions();
+    const { sortOrder, searchQuery, profileStatus, starMatchScore } = this.filterOptions();
+    const defaults = ProfilesService.DEFAULT_FILTER_OPTIONS;
     return (
-      viewOrderCheck !== true ||
+      sortOrder !== defaults.sortOrder ||
       (searchQuery ?? '').trim() !== '' ||
-      profileStatus != null ||
+      profileStatus !== defaults.profileStatus ||
       starMatchScore != null
     );
   });
 
-  /** True when search text, status or star match narrow the list (sort order does not). */
+  /**
+   * True when search text, a single status or star match narrow the list (sort order does not).
+   * The default Active group is not counted: an empty Active list is not "no results for your
+   * filters" (the empty state tells those two cases apart with the status counts).
+   */
   readonly isNarrowed = computed(() => {
     const { searchQuery, profileStatus, starMatchScore } = this.filterOptions();
-    return (searchQuery ?? '').trim() !== '' || profileStatus != null || starMatchScore != null;
+    return (
+      (searchQuery ?? '').trim() !== '' ||
+      (profileStatus != null && profileStatus !== 'ACTIVE') ||
+      starMatchScore != null
+    );
   });
 
   clearFilters(): void {
     this.filterOptions.set({ ...ProfilesService.DEFAULT_FILTER_OPTIONS });
   }
 
-  /**
-   * Back to the first page whenever the filters change. A linkedSignal makes that part of the same
-   * update as the filter change, so the resource never sees (new filter, old page) and fires a
-   * throwaway load in between. Only this service writes it (`setPage`, `setPageSize` and the
-   * delete flow); components read the read-only `pageState`.
-   */
-  private readonly writablePageState = linkedSignal<
-    SortOption,
-    { pageIndex: number; pageSize: number }
-  >({
-    source: this.filterOptions,
-    computation: (_filter, previous) => ({
-      pageIndex: 0,
-      pageSize: previous?.value.pageSize ?? 12,
-    }),
-  });
-  readonly pageState = this.writablePageState.asReadonly();
-
   private readonly writableTotalCount = signal<number>(0);
   readonly totalCount = this.writableTotalCount.asReadonly();
 
-  private cursorCache = new Map<number, QueryDocumentSnapshot | null>();
-  /** The page size the cached cursors were recorded with: they mean nothing for another size. */
-  private cursorPageSize = 0;
+  /**
+   * How many pages of PAGE_SIZE rows the list shows ("Show more" adds one). A full reload re-reads
+   * that many rows from the top, so the list keeps its length; a new filter starts again at one.
+   */
+  private pagesShown = 1;
+  /** Last document of the rows shown: "Show more" continues after it. */
+  private lastDoc: QueryDocumentSnapshot | null = null;
   private lastFilterKey = '';
+  /** Set by `refreshProfiles`: the next load recounts the total even if the filter is the same. */
+  private forceRecount = false;
+
+  private readonly writableLoadingMore = signal(false);
+  /** True while "Show more" is fetching the next rows. */
+  readonly loadingMore = this.writableLoadingMore.asReadonly();
 
   /** How long a delete stays undoable before the document is really deleted. */
   static readonly DELETE_UNDO_MS = 6000;
@@ -124,8 +139,6 @@ export class ProfilesService {
     {
       timer: ReturnType<typeof setTimeout> | null;
       profile: ProfileDetail | undefined;
-      /** The page the row was on, so the cursors after it can be dropped once it is really gone. */
-      pageIndex: number;
       endsAt: number;
       phase: PendingDeletePhase;
     }
@@ -146,8 +159,8 @@ export class ProfilesService {
 
   /**
    * Set when a write may have changed which profiles match the active filters (or left the list
-   * showing a profile that no longer matches). The next `refreshAfterWrite` then recounts and
-   * drops the cursors; otherwise it only re-reads the current page.
+   * showing a profile that no longer matches). The next `refreshAfterWrite` then recounts;
+   * otherwise it only re-reads the rows shown.
    */
   private matchesMayBeStale = false;
 
@@ -160,12 +173,18 @@ export class ProfilesService {
 
   constructor() {
     // This service outlives the session, so drop everything tied to the signed-in user (filters,
-    // page, cursors, cached total, open drawer) as soon as they are signed out. Otherwise the
-    // next login starts from the previous user's filters and a stale total.
+    // rows shown, cached total, open drawer) as soon as they are signed out. Otherwise the next
+    // login starts from the previous user's filters and a stale total.
     effect(() => {
       if (!this.authService.isAuthenticated()) {
         untracked(() => this.resetSessionState());
       }
+    });
+    // The status counts are a nice-to-have: a failure leaves the chips without numbers, but the
+    // cause is still reported.
+    effect(() => {
+      const error = this.statusCountsResource.error();
+      if (error) untracked(() => this.errorHandler.handleError(error));
     });
   }
 
@@ -175,76 +194,161 @@ export class ProfilesService {
     this.pendingDeletes.clear();
     this.publishPendingDeletes();
     this.clearFilters();
-    this.writablePageState.set({ pageIndex: 0, pageSize: 12 });
-    this.cursorCache.clear();
+    this.pagesShown = 1;
+    this.lastDoc = null;
     this.lastFilterKey = '';
     this.writableTotalCount.set(0);
     this.closeDrawer();
   }
 
-  private readonly profilesResource = resource<
-    ProfileDetail[],
-    { filter: SortOption; page: { pageIndex: number; pageSize: number } } | undefined
-  >({
-    defaultValue: [],
-    params: () =>
-      this.authService.isAuthenticated()
-        ? { filter: this.filterOptions(), page: this.pageState() }
-        : undefined,
-    loader: async ({ params, abortSignal }) => {
-      const { filter, page } = params;
-      const filterKey = this.buildFilterKey(filter);
-      const filterChanged = filterKey !== this.lastFilterKey;
+  private readonly profilesResource = resource<ProfileDetail[], { filter: SortOption } | undefined>(
+    {
+      defaultValue: [],
+      params: () =>
+        this.authService.isAuthenticated() ? { filter: this.filterOptions() } : undefined,
+      loader: async ({ params, abortSignal }) => {
+        const { filter } = params;
+        const filterKey = this.buildFilterKey(filter);
+        const filterChanged = filterKey !== this.lastFilterKey;
+        const recount = filterChanged || this.forceRecount;
+        // A new filter starts from one page; a reload keeps what "Show more" had added.
+        const pages = filterChanged ? 1 : this.pagesShown;
 
-      // Work on private copies of the shared state. This load may be superseded (a newer filter or
-      // page) while its requests are in flight; publishing straight into the service would let a
-      // slow, stale response overwrite the newer one's total and page cursors.
-      const cursors =
-        filterChanged || this.cursorPageSize !== page.pageSize
-          ? new Map<number, QueryDocumentSnapshot | null>()
-          : new Map(this.cursorCache);
-      let total: number;
-      let profiles: ProfileDetail[];
-      if (filter.searchQuery.trim() !== '') {
-        // A search returns every match at once, so its total is the size of that one result set
-        // (counting it separately used to run the same two queries a second time).
-        profiles = await this.getFilteredProfilesBySearch(filter);
-        total = filterChanged ? profiles.length : this.totalCount();
-      } else {
-        total = filterChanged ? await this.getProfilesCount(filter) : this.totalCount();
-        profiles = await this.getProfilePage(filter, page.pageIndex, page.pageSize, cursors);
-      }
+        let total: number;
+        let profiles: ProfileDetail[];
+        let lastDoc: QueryDocumentSnapshot | null = null;
+        if (filter.searchQuery.trim() !== '') {
+          // A search returns every match at once, so its total is the size of that one result set.
+          profiles = await this.getFilteredProfilesBySearch(filter);
+          total = recount ? profiles.length : this.totalCount();
+        } else {
+          total = recount ? await this.getProfilesCount(filter) : this.totalCount();
+          ({ profiles, lastDoc } = await this.getFirstRows(
+            filter,
+            pages * ProfilesService.PAGE_SIZE,
+          ));
+        }
 
-      // Published only for the current load and only after everything succeeded, so a failed
-      // count or page is retried by the next load instead of leaving a stale total behind.
-      if (!abortSignal.aborted) {
-        this.cursorCache = cursors;
-        this.cursorPageSize = page.pageSize;
-        this.writableTotalCount.set(total);
-        this.lastFilterKey = filterKey;
-      }
+        // Published only for the current load and only after everything succeeded, so a slow,
+        // superseded load never overwrites a newer one's total or cursor, and a failed load is
+        // retried by the next one instead of leaving a stale total behind.
+        if (!abortSignal.aborted) {
+          this.pagesShown = pages;
+          this.lastDoc = lastDoc;
+          this.writableTotalCount.set(total);
+          this.lastFilterKey = filterKey;
+          this.forceRecount = false;
+        }
 
-      // Pending deletes stay in the list (drawn as pending) until their document is really gone.
-      return profiles.map((profile) => this.withStatusDisplay(profile));
+        // Pending deletes stay in the list (drawn as pending) until their document is really gone.
+        return profiles.map((profile) => this.withStatusDisplay(profile));
+      },
     },
-  });
+  );
 
-  /** The loaded page for the list views to read. Only this service loads, edits or reloads it. */
+  /** The loaded rows for the list views to read. Only this service loads, edits or reloads it. */
   readonly profiles = this.profilesResource.asReadonly();
 
-  /** Re-reads the current page, keeping the total and the page cursors. */
+  /** More rows exist after the ones shown (never during a search, which shows every match). */
+  readonly hasMore = computed(
+    () =>
+      this.filterOptions().searchQuery.trim() === '' &&
+      this.profilesResource.hasValue() &&
+      this.profilesResource.value().length < this.totalCount(),
+  );
+
+  /**
+   * Appends the next PAGE_SIZE rows below the ones shown. The rows are added to the loaded list
+   * directly (not through a reload), so nothing already on screen flickers or moves. Errors are
+   * re-thrown for the caller to tell the user.
+   */
+  async showMore(): Promise<void> {
+    if (this.writableLoadingMore() || !this.lastDoc || !this.hasMore()) return;
+    const filter = this.filterOptions();
+    const filterKey = this.buildFilterKey(filter);
+    const after = this.lastDoc;
+    this.writableLoadingMore.set(true);
+    try {
+      const firestore = await this.loadFirestore();
+      const { getDocs, limit, query, startAfter } = firestore.api;
+      const snapshot = await getDocs(
+        query(
+          this.buildBaseQuery(firestore, filter),
+          startAfter(after),
+          limit(ProfilesService.PAGE_SIZE),
+        ),
+      );
+      // The filter changed (or a reload replaced the rows) while this was in flight.
+      if (filterKey !== this.lastFilterKey || after !== this.lastDoc) return;
+      if (!this.profilesResource.hasValue()) return;
+      const next = this.sortWithRejectedLast(snapshot.docs.map((d) => this.mapDocToProfile(d))).map(
+        (profile) => this.withStatusDisplay(profile),
+      );
+      this.lastDoc = snapshot.docs.at(-1) ?? this.lastDoc;
+      this.pagesShown++;
+      this.profilesResource.value.update((rows) => {
+        // A contact stamped meanwhile can move a shown profile further down; never list it twice.
+        const shown = new Set(rows.map((row) => String(row.id)));
+        return [...rows, ...next.filter((row) => !shown.has(String(row.id)))];
+      });
+    } finally {
+      this.writableLoadingMore.set(false);
+    }
+  }
+
+  /** Re-reads the rows shown, keeping the total. */
   reloadPage(): void {
     this.profilesResource.reload();
   }
 
-  /** 1-based page number from the pager. */
-  setPage(page: number): void {
-    this.writablePageState.update((state) => ({ ...state, pageIndex: page - 1 }));
-  }
+  /** Bumped after writes that can move a profile between statuses, so the chip counts re-run. */
+  private readonly countsVersion = signal(0);
 
-  /** A new page size starts again from the first page. */
-  setPageSize(pageSize: number): void {
-    this.writablePageState.set({ pageIndex: 0, pageSize });
+  /**
+   * How many profiles each status chip stands for, under the star-match filter (search does not
+   * apply: the chips say how big each group is). One count per status; Active and All are sums.
+   */
+  /** Only the star-match filter changes the counts; search, status and sort must not re-run them. */
+  private readonly countsStarFilter = computed(() => this.filterOptions().starMatchScore);
+
+  private readonly statusCountsResource = resource({
+    params: () =>
+      this.authService.isAuthenticated()
+        ? { starMatchScore: this.countsStarFilter(), version: this.countsVersion() }
+        : undefined,
+    loader: async ({ params }) => {
+      const firestore = await this.loadFirestore();
+      const { count, getAggregate, query, where } = firestore.api;
+      const keys = Object.keys(PROFILE_STATUS) as ProfileStatusKey[];
+      const totals = await Promise.all(
+        keys.map(async (key) => {
+          let q = query(firestore.profiles, where('profileStatusId', '==', key));
+          if (params.starMatchScore !== null && params.starMatchScore !== undefined) {
+            q = query(q, where('starMatchScore', '==', params.starMatchScore));
+          }
+          const snapshot = await getAggregate(q, { total: count() });
+          return [key, snapshot.data().total] as const;
+        }),
+      );
+      return Object.fromEntries(totals) as Record<ProfileStatusKey, number>;
+    },
+  });
+
+  /** Counts for the status chips, or undefined while they load (or if they failed). */
+  readonly statusCounts = computed<StatusCounts | undefined>(() => {
+    if (!this.statusCountsResource.hasValue()) return undefined;
+    const perStatus = this.statusCountsResource.value();
+    const sum = (keys: readonly ProfileStatusKey[]) =>
+      keys.reduce((total, key) => total + (perStatus[key] ?? 0), 0);
+    return {
+      ...perStatus,
+      ACTIVE: sum(ACTIVE_STATUSES),
+      ALL: sum(Object.keys(PROFILE_STATUS) as ProfileStatusKey[]),
+    };
+  });
+
+  private refreshStatusCounts(): void {
+    this.countsVersion.update((version) => version + 1);
   }
 
   /** Adds the derived status label and badge colour used by the list views. */
@@ -257,29 +361,43 @@ export class ProfilesService {
     };
   }
 
-  /** Stable string key representing only the filter fields (not pagination). */
+  /** Stable string key representing only the filter fields (not how many rows are shown). */
   private buildFilterKey(filter: SortOption): string {
-    return `${filter.viewOrderCheck}|${filter.searchQuery}|${filter.profileStatus}|${filter.starMatchScore}`;
+    return `${filter.sortOrder}|${filter.searchQuery}|${filter.profileStatus}|${filter.starMatchScore}`;
   }
 
-  /** Base query with all where/orderBy clauses applied — no limit or cursor. */
-  private buildBaseQuery(
-    { api, profiles }: FirestoreHandle,
+  /** Narrows a query to the status filter: one status, the Active group, or nothing (All). */
+  private withStatusFilter(
+    { api }: FirestoreHandle,
+    q: Query<DocumentData>,
     filter: SortOption,
-    sortField = 'createdAt',
   ): Query<DocumentData> {
-    const { orderBy, query, where } = api;
-    // viewOrderCheck is true for "Newest First" (descending) and false for "Oldest First"
-    // (ascending) — see sortOrderToLabel in toolbar.ts.
-    const sortDirectionStr: OrderByDirection = filter.viewOrderCheck ? 'desc' : 'asc';
-    let q: Query<DocumentData> = query(profiles);
-    if (filter.profileStatus) {
-      q = query(q, where('profileStatusId', '==', filter.profileStatus));
+    const { query, where } = api;
+    if (filter.profileStatus === 'ACTIVE') {
+      return query(q, where('profileStatusId', 'in', [...ACTIVE_STATUSES]));
     }
+    if (filter.profileStatus) {
+      return query(q, where('profileStatusId', '==', filter.profileStatus));
+    }
+    return q;
+  }
+
+  /**
+   * Base query with all where/orderBy clauses applied — no limit or cursor. "Waiting longest" is
+   * lastContactedAt ascending: never-contacted profiles (null) come first, then the oldest contact.
+   * Documents without the field at all (not yet backfilled) are left out by Firestore's orderBy.
+   */
+  private buildBaseQuery(firestore: FirestoreHandle, filter: SortOption): Query<DocumentData> {
+    const { orderBy, query, where } = firestore.api;
+    let q = this.withStatusFilter(firestore, query(firestore.profiles), filter);
     if (filter.starMatchScore !== null && filter.starMatchScore !== undefined) {
       q = query(q, where('starMatchScore', '==', filter.starMatchScore));
     }
-    return query(q, orderBy(sortField, sortDirectionStr));
+    if (filter.sortOrder === 'waiting') {
+      return query(q, orderBy('lastContactedAt', 'asc'), orderBy('createdAt', 'asc'));
+    }
+    const direction: OrderByDirection = filter.sortOrder === 'newest' ? 'desc' : 'asc';
+    return query(q, orderBy('createdAt', direction));
   }
 
   /** Total document count for the current filters — uses server-side aggregation (no document download). */
@@ -292,131 +410,94 @@ export class ProfilesService {
     return snapshot.data().total;
   }
 
-  /**
-   * Fetches one page of profiles using cursor-based pagination.
-   * On cache miss for a non-first page, fetches all docs up to that page
-   * and populates the cursor cache for all intermediate pages.
-   */
-  private async getProfilePage(
+  /** The first `rowCount` rows for the filters, and the last document (for "Show more"). */
+  private async getFirstRows(
     filter: SortOption,
-    pageIndex: number,
-    pageSize: number,
-    cursors: Map<number, QueryDocumentSnapshot | null>,
-  ): Promise<ProfileDetail[]> {
-    const cursor = cursors.get(pageIndex);
-
-    if (pageIndex > 0 && cursor === undefined) {
-      // Cache miss — user jumped to an unvisited page.
-      // Fetch all docs up to the target page and build the full cursor chain.
-      return this.fetchAndCacheUpToPage(filter, pageIndex, pageSize, cursors);
-    }
-
+    rowCount: number,
+  ): Promise<{ profiles: ProfileDetail[]; lastDoc: QueryDocumentSnapshot | null }> {
     const firestore = await this.loadFirestore();
-    const { getDocs, limit, query, startAfter } = firestore.api;
-    const baseQuery = this.buildBaseQuery(firestore, filter);
-    const pagedQuery = cursor
-      ? query(baseQuery, startAfter(cursor), limit(pageSize))
-      : query(baseQuery, limit(pageSize));
-
-    const snapshot = await getDocs(pagedQuery);
-    const lastDoc = snapshot.docs[snapshot.docs.length - 1] ?? null;
-    if (lastDoc) {
-      cursors.set(pageIndex + 1, lastDoc);
-    }
-
-    return this.sortWithRejectedLast(snapshot.docs.map((d) => this.mapDocToProfile(d)));
+    const { getDocs, limit, query } = firestore.api;
+    const snapshot = await getDocs(query(this.buildBaseQuery(firestore, filter), limit(rowCount)));
+    return {
+      profiles: this.sortWithRejectedLast(snapshot.docs.map((d) => this.mapDocToProfile(d))),
+      lastDoc: snapshot.docs.at(-1) ?? null,
+    };
   }
 
   /**
-   * Handles jumps to a page whose cursor is not known: reads from the nearest known cursor before
-   * the target (or from the start when there is none) and caches the cursor of every page it
-   * passes, so only the pages in between are downloaded.
+   * Search by the start of the name, the full matrimonyId or the full mobileNumber (decision 8 in
+   * mockups/ux-decisions.md: ID and phone stay exact). Firestore has no OR across fields, so these
+   * are parallel queries; their results are merged and sorted here in the chosen order.
    */
-  private async fetchAndCacheUpToPage(
-    filter: SortOption,
-    targetPageIndex: number,
-    pageSize: number,
-    cursors: Map<number, QueryDocumentSnapshot | null>,
-  ): Promise<ProfileDetail[]> {
-    // The cursor stored for page i is the last document of page i - 1, so pages i, i + 1, ...
-    // follow it.
-    let firstPage = 0;
-    let startCursor: QueryDocumentSnapshot | null = null;
-    for (let i = targetPageIndex - 1; i > 0; i--) {
-      const known = cursors.get(i);
-      if (known) {
-        firstPage = i;
-        startCursor = known;
-        break;
-      }
-    }
-
-    const pagesToFetch = targetPageIndex - firstPage + 1;
-    const firestore = await this.loadFirestore();
-    const { getDocs, limit, query, startAfter } = firestore.api;
-    const baseQuery = this.buildBaseQuery(firestore, filter);
-    const snapshot = await getDocs(
-      startCursor
-        ? query(baseQuery, startAfter(startCursor), limit(pageSize * pagesToFetch))
-        : query(baseQuery, limit(pageSize * pagesToFetch)),
-    );
-    const docs = snapshot.docs;
-
-    // Populate cursor cache for all pages we now have data for.
-    for (let i = 0; i < pagesToFetch; i++) {
-      const lastDocOfPage = docs[Math.min((i + 1) * pageSize, docs.length) - 1];
-      if (lastDocOfPage) {
-        cursors.set(firstPage + i + 1, lastDocOfPage);
-      }
-    }
-
-    const pageStart = (targetPageIndex - firstPage) * pageSize;
-    return this.sortWithRejectedLast(
-      docs.slice(pageStart, pageStart + pageSize).map((d) => this.mapDocToProfile(d)),
-    );
-  }
-
-  /** Search by matrimonyId OR mobileNumber — Firestore requires two parallel queries for OR across fields. */
   private async getFilteredProfilesBySearch(filter: SortOption): Promise<ProfileDetail[]> {
     const trimmedSearch = filter.searchQuery.trim();
-    // viewOrderCheck is true for "Newest First" (descending) and false for "Oldest First"
-    // (ascending) — see sortOrderToLabel in toolbar.ts.
-    const sortDirectionStr: OrderByDirection = filter.viewOrderCheck ? 'desc' : 'asc';
-    const sortField = 'createdAt';
     const firestore = await this.loadFirestore();
     const { getDocs, orderBy, query, where } = firestore.api;
 
     const withCommonFilters = (base: Query<DocumentData>): Query<DocumentData> => {
-      let q = base;
-      if (filter.profileStatus) {
-        q = query(q, where('profileStatusId', '==', filter.profileStatus));
-      }
+      let q = this.withStatusFilter(firestore, base, filter);
       if (filter.starMatchScore !== null && filter.starMatchScore !== undefined) {
         q = query(q, where('starMatchScore', '==', filter.starMatchScore));
       }
-      return query(q, orderBy(sortField, sortDirectionStr));
+      return q;
     };
 
     // Stored numbers are always canonical ("+91XXXXXXXXXX"), so a phone search is canonicalized
     // the same way; non-phone text falls through as-is so exact matching is unchanged.
-    const mobileSearch = toCanonicalMobileNumber(trimmedSearch) ?? trimmedSearch;
+    const canonicalMobile = toCanonicalMobileNumber(trimmedSearch);
+    const mobileSearch = canonicalMobile ?? trimmedSearch;
 
-    const [byMatrimonyId, byMobileNumber] = await Promise.all([
+    const searches = [
       getDocs(
         withCommonFilters(query(firestore.profiles, where('matrimonyId', '==', trimmedSearch))),
       ),
       getDocs(
         withCommonFilters(query(firestore.profiles, where('mobileNumber', '==', mobileSearch))),
       ),
-    ]);
+    ];
+    // Name prefix: a range on nameLower, which Firestore requires to be the first orderBy (so the
+    // merged result is sorted below). Skipped for a phone number, which is never a name.
+    if (canonicalMobile === null) {
+      const key = toNameSearchKey(trimmedSearch);
+      searches.push(
+        getDocs(
+          query(
+            withCommonFilters(
+              query(
+                firestore.profiles,
+                where('nameLower', '>=', key),
+                where('nameLower', '<', `${key}`),
+              ),
+            ),
+            orderBy('nameLower'),
+          ),
+        ),
+      );
+    }
 
     const byId = new Map<string, ProfileDetail>();
-    for (const snapshot of [byMatrimonyId, byMobileNumber]) {
+    for (const snapshot of await Promise.all(searches)) {
       for (const d of snapshot.docs) {
         byId.set(d.id, this.mapDocToProfile(d));
       }
     }
-    return this.sortWithRejectedLast([...byId.values()]);
+    return this.sortWithRejectedLast(this.sortRows([...byId.values()], filter));
+  }
+
+  /** Sorts rows in memory the way `buildBaseQuery` orders them (for merged search results). */
+  private sortRows(rows: ProfileDetail[], filter: SortOption): ProfileDetail[] {
+    const time = (date: Date | undefined) => date?.getTime() ?? 0;
+    if (filter.sortOrder === 'waiting') {
+      // Never contacted (no lastContactedAt) first, like null in Firestore's ascending order.
+      return rows.sort(
+        (a, b) =>
+          (a.lastContactedAt ? 1 : 0) - (b.lastContactedAt ? 1 : 0) ||
+          time(a.lastContactedAt) - time(b.lastContactedAt) ||
+          time(a.createdAt) - time(b.createdAt),
+      );
+    }
+    const direction = filter.sortOrder === 'newest' ? -1 : 1;
+    return rows.sort((a, b) => direction * (time(a.createdAt) - time(b.createdAt)));
   }
 
   /** Moves rejected profiles to the end while preserving relative order of others. */
@@ -437,77 +518,44 @@ export class ProfilesService {
   }
 
   /**
-   * Re-runs the current query and recounts. Also drops the pagination cursors, which the loader
-   * otherwise only does when the filters change. Use it when the list or its total may be wrong
-   * (a failed load, a failed delete); writes that cannot change which profiles match use
-   * `refreshAfterWrite` instead.
+   * Re-runs the current query and recounts (the list and the status chips). Use it when the list
+   * or its total may be wrong (a failed load, a failed delete); writes that cannot change which
+   * profiles match use `refreshAfterWrite` instead.
    */
   refreshProfiles(): void {
-    this.lastFilterKey = '';
+    this.forceRecount = true;
     this.matchesMayBeStale = false;
+    this.refreshStatusCounts();
     this.profilesResource.reload();
   }
 
   /**
-   * Refreshes the list after a save or a note. Re-reads the current page, but keeps the total and
-   * the cursors unless the write may have changed which profiles match the filters (a status,
-   * star match, ID or number edit under the filter that uses it): then it recounts like
-   * `refreshProfiles`. A write never changes the sort field (`createdAt`), so the cursors stay
-   * valid when it does not.
+   * Refreshes the list after a save or a note. Re-reads the rows shown (a contact can change their
+   * order), keeping the total unless the write may have changed which profiles match the filters
+   * (a status, star match, name, ID or number edit under the filter that uses it): then it
+   * recounts like `refreshProfiles`.
    */
   refreshAfterWrite(): void {
     if (this.matchesMayBeStale) {
       this.refreshProfiles();
     } else {
+      this.refreshStatusCounts();
       this.profilesResource.reload();
     }
   }
 
-  /** Forgets the cursors that start a page after `pageIndex`; those up to it are unaffected. */
-  private dropCursorsAfter(pageIndex: number): void {
-    for (const key of [...this.cursorCache.keys()]) {
-      if (key > pageIndex) {
-        this.cursorCache.delete(key);
-      }
-    }
-  }
-
   /**
-   * Shows the list from the top with no filters, e.g. right after a create, so the new profile
-   * (newest first) is on screen whatever page or filter the user left the list on. Clearing the
-   * filters publishes a new filter object, which also resets `pageState` to the first page and
-   * re-runs the loader; the cleared key makes that run recount the total and drop old cursors.
+   * Shows the home screen from the top with the default filters, e.g. right after a create: a new
+   * profile has never been contacted, so it is near the top of "waiting longest". Clearing the
+   * key makes that run recount and start from one page even when the filters were already default.
    */
   showFirstPageUnfiltered(): void {
     this.lastFilterKey = '';
+    this.refreshStatusCounts();
+    const alreadyDefault = !this.filterHasValue();
     this.clearFilters();
-  }
-
-  /**
-   * After a delete, step back to the new last page when the deleted row was the only one on the
-   * current last page, instead of reloading a page index that no longer exists (an empty page
-   * that the pager then has to correct with a second load).
-   */
-  private refreshAfterDelete(deletedPageIndex: number): void {
-    // The rows after the deleted one moved up, so the cursors that start a later page no longer
-    // sit where they did; the ones up to its own page are before it and still valid. The total
-    // already excludes this delete (adjusted when it finished), so there is no recount.
-    this.dropCursorsAfter(deletedPageIndex);
-    if (!this.stepBackIfPastLastPage()) {
-      this.profilesResource.reload();
-    }
-  }
-
-  /** Moves to the last page that still exists after the total shrank; true if it moved. */
-  private stepBackIfPastLastPage(): boolean {
-    const { pageIndex, pageSize } = this.pageState();
-    const lastPageIndex = Math.max(0, Math.ceil(this.totalCount() / pageSize) - 1);
-    if (pageIndex <= lastPageIndex) {
-      return false;
-    }
-    // Changing the page re-runs the loader, which reuses the adjusted total.
-    this.writablePageState.update((state) => ({ ...state, pageIndex: lastPageIndex }));
-    return true;
+    // Already on the defaults: the filter signal did not change, so reload explicitly.
+    if (alreadyDefault) this.profilesResource.reload();
   }
 
   /**
@@ -528,7 +576,6 @@ export class ProfilesService {
     this.pendingDeletes.set(id, {
       timer,
       profile,
-      pageIndex: this.pageState().pageIndex,
       endsAt: Date.now() + ProfilesService.DELETE_UNDO_MS,
       phase: 'counting',
     });
@@ -580,57 +627,93 @@ export class ProfilesService {
     setTimeout(() => this.removeDeletedRow(id, pending), ProfilesService.DELETE_COLLAPSE_MS);
   }
 
-  /** The document is gone and the card has collapsed: drop the row, the count and stale cursors. */
-  private removeDeletedRow(
-    id: string,
-    pending: { profile: ProfileDetail | undefined; pageIndex: number },
-  ): void {
+  /**
+   * The document is gone and the card has collapsed: drop the row and the count. The rows after it
+   * simply move up; "Show more" still continues after the last row shown.
+   */
+  private removeDeletedRow(id: string, pending: { profile: ProfileDetail | undefined }): void {
     // Signing out in the meantime already cleared everything.
     if (!this.pendingDeletes.has(id)) {
       return;
     }
     this.pendingDeletes.delete(id);
     this.publishPendingDeletes();
+    this.refreshStatusCounts();
     if (this.profilesResource.hasValue()) {
       this.profilesResource.value.update((rows) => rows.filter((row) => String(row.id) !== id));
-    }
-    if (pending.profile && !this.matchesFilter(pending.profile, this.filterOptions())) {
-      // It was not part of the list the user is looking at now, so the total does not change.
-      return;
     }
     if (!pending.profile) {
       this.refreshProfiles();
       return;
     }
-    this.writableTotalCount.update((total) => Math.max(0, total - 1));
-    this.refreshAfterDelete(pending.pageIndex);
+    if (this.matchesFilter(pending.profile, this.filterOptions())) {
+      this.writableTotalCount.update((total) => Math.max(0, total - 1));
+    }
   }
 
-  /** Whether a profile belongs in the list for this filter (status, star match and exact search). */
+  /** Whether a profile belongs in the list for this filter (status, star match and search). */
   private matchesFilter(profile: ProfileDetail, filter: SortOption): boolean {
     const search = filter.searchQuery.trim();
-    const mobileSearch = toCanonicalMobileNumber(search) ?? search;
-    const statusOk = !filter.profileStatus || profile.profileStatusId === filter.profileStatus;
+    const canonicalMobile = toCanonicalMobileNumber(search);
+    const mobileSearch = canonicalMobile ?? search;
+    const statusOk =
+      filter.profileStatus === null ||
+      (filter.profileStatus === 'ACTIVE'
+        ? ACTIVE_STATUSES.includes(profile.profileStatusId as ProfileStatusKey)
+        : profile.profileStatusId === filter.profileStatus);
     const starOk =
       filter.starMatchScore === null ||
       filter.starMatchScore === undefined ||
       profile.starMatchScore === filter.starMatchScore;
+    const nameOk =
+      canonicalMobile === null &&
+      toNameSearchKey(profile.name ?? '').startsWith(toNameSearchKey(search));
     const searchOk =
-      search === '' || profile.matrimonyId === search || profile.mobileNumber === mobileSearch;
+      search === '' ||
+      profile.matrimonyId === search ||
+      profile.mobileNumber === mobileSearch ||
+      nameOk;
     return statusOk && starOk && searchOk;
   }
 
-  async updateProfile(id: string, profileData: Partial<ProfileDetail>): Promise<void> {
+  /**
+   * Saves an edit. `contact: true` also stamps `lastContactedAt` (a status change is contact; a
+   * plain edit such as fixing a typo is not, so it does not move the profile in "waiting longest").
+   */
+  async updateProfile(
+    id: string,
+    profileData: Partial<ProfileDetail>,
+    { contact = false }: { contact?: boolean } = {},
+  ): Promise<void> {
     // The loaded profile also carries values that are not stored fields to write back: the
-    // document id (derived), and createdAt/updatedAt (immutable creation time, server-set
-    // update time). Sending them persisted a stray `id` and rewrote createdAt on every edit.
-    const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...fields } = profileData;
+    // document id (derived), createdAt/updatedAt (immutable creation time, server-set update
+    // time) and the server-maintained lastContactedAt/nameLower. Sending them persisted a stray
+    // `id` and rewrote createdAt on every edit.
+    const {
+      id: _id,
+      createdAt: _createdAt,
+      updatedAt: _updatedAt,
+      lastContactedAt: _lastContactedAt,
+      nameLower: _nameLower,
+      ...fields
+    } = profileData;
     const previous = this.profilesResource.hasValue()
       ? this.profilesResource.value().find((row) => String(row.id) === id)
       : undefined;
+    // An edit-form save that changes the status or adds a note is contact as well.
+    const isContact =
+      contact ||
+      (!!previous &&
+        (('profileStatusId' in fields && fields.profileStatusId !== previous.profileStatusId) ||
+          (fields.comments?.length ?? 0) > (previous.comments?.length ?? 0)));
     const { api, db } = await this.loadFirestore();
     const docRef = api.doc(db, 'profiles', id);
-    await api.updateDoc(docRef, { ...fields, updatedAt: api.serverTimestamp() });
+    await api.updateDoc(docRef, {
+      ...fields,
+      ...(typeof fields.name === 'string' ? { nameLower: toNameSearchKey(fields.name) } : {}),
+      ...(isContact ? { lastContactedAt: api.serverTimestamp() } : {}),
+      updatedAt: api.serverTimestamp(),
+    });
     if (this.editMayChangeMatches(previous, fields)) {
       this.matchesMayBeStale = true;
     }
@@ -653,7 +736,8 @@ export class ProfilesService {
       (filter.starMatchScore !== null &&
         filter.starMatchScore !== undefined &&
         changed('starMatchScore')) ||
-      (filter.searchQuery.trim() !== '' && (changed('matrimonyId') || changed('mobileNumber')))
+      (filter.searchQuery.trim() !== '' &&
+        (changed('matrimonyId') || changed('mobileNumber') || changed('name')))
     );
   }
 
@@ -670,7 +754,8 @@ export class ProfilesService {
       : null;
     this.setRowStatus(id, statusId);
     try {
-      await this.updateProfile(id, { profileStatusId: statusId });
+      await this.updateProfile(id, { profileStatusId: statusId }, { contact: true });
+      this.refreshStatusCounts();
       // The list is not reloaded here, so under a status filter the card stays and the total is
       // off by one until something refreshes it; make that next refresh a recount.
       if (this.filterOptions().profileStatus) this.matchesMayBeStale = true;
@@ -699,17 +784,40 @@ export class ProfilesService {
     const docRef = api.doc(db, 'profiles', id);
     await api.updateDoc(docRef, {
       comments: api.arrayUnion(note),
+      lastContactedAt: api.serverTimestamp(),
       updatedAt: api.serverTimestamp(),
     });
     return note;
+  }
+
+  /**
+   * Records a call or WhatsApp tap as contact (`lastContactedAt` only; `updatedAt` is left alone,
+   * as nothing about the profile changed). Fire and forget: the call or chat must open whatever
+   * happens here, so a failure is only reported, never thrown.
+   */
+  async recordContact(id: string): Promise<void> {
+    try {
+      const { api, db } = await this.loadFirestore();
+      await api.updateDoc(api.doc(db, 'profiles', id), {
+        lastContactedAt: api.serverTimestamp(),
+      });
+    } catch (error) {
+      this.errorHandler.handleError(error);
+    }
   }
 
   async addProfile(profileData: Partial<ProfileDetail>) {
     const { api, profiles } = await this.loadFirestore();
     const profileToAdd = {
       ...profileData,
+      ...(typeof profileData.name === 'string'
+        ? { nameLower: toNameSearchKey(profileData.name) }
+        : {}),
       createdAt: api.serverTimestamp(),
       updatedAt: api.serverTimestamp(),
+      // Never contacted yet: null sorts first in "waiting longest", so a new profile is near the
+      // top of the home screen (a missing field would leave it out of that sort altogether).
+      lastContactedAt: null,
     };
     return api.addDoc(profiles, profileToAdd);
   }
@@ -797,6 +905,8 @@ export class ProfilesService {
       comments,
       createdAt: data?.['createdAt']?.toDate() || new Date(),
       updatedAt: data?.['updatedAt']?.toDate() || new Date(),
+      // Absent on documents the backfill has not reached yet.
+      lastContactedAt: data?.['lastContactedAt']?.toDate?.(),
     } as unknown as ProfileDetail;
   }
 }

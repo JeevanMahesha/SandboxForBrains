@@ -50,52 +50,62 @@ function decodePng(png: Buffer) {
 const distance = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
 
 /**
- * Colour inside the ring's hole (left of the digit) versus the card just outside the ring, both
- * read from a real screenshot of the card.
+ * Colour inside the ring's hole (left of the digit) versus the surface just outside the ring, both
+ * read from a real screenshot of a small area around the ring.
  */
-async function holeVersusSurround(card: Locator, ring: Locator) {
-  const cardBox = (await card.boundingBox())!;
-  const ringBox = (await ring.boundingBox())!;
-  const pixelAt = decodePng(await card.screenshot());
-  const centreY = ringBox.y + ringBox.height / 2 - cardBox.y;
-  const hole = pixelAt(ringBox.x + ringBox.width * 0.28 - cardBox.x, centreY);
-  const surround = pixelAt(ringBox.x - 6 - cardBox.x, centreY);
+async function holeVersusSurround(ring: Locator) {
+  await ring.scrollIntoViewIfNeeded();
+  const box = (await ring.boundingBox())!;
+  const clip = { x: box.x - 12, y: box.y, width: box.width + 24, height: box.height };
+  const pixelAt = decodePng(await ring.page().screenshot({ clip }));
+  const centreY = box.height / 2;
+  const hole = pixelAt(12 + box.width * 0.28, centreY);
+  const surround = pixelAt(6, centreY);
   return { hole, surround, delta: distance(hole, surround) };
 }
 
+/** The ring's size and the radial mask that cuts its hole. */
+const bandOf = (ring: Locator) =>
+  ring.evaluate((element) => {
+    const band = element.firstElementChild as HTMLElement;
+    const mask = getComputedStyle(band).maskImage || getComputedStyle(band).webkitMaskImage;
+    // radial-gradient(circle closest-side, transparent calc(100% - Npx - …), #000 …)
+    return { mask, size: element.getBoundingClientRect().width };
+  });
+
+// Cards show a small score badge (the calm look); the ring lives in the drawer, the wizard and on
+// the login page, so it is measured in the view drawer.
 for (const scheme of ['light', 'dark'] as const) {
-  test(`score ring hole matches the card surface (${scheme})`, async ({ page, loginAsAdmin }) => {
+  test(`score ring hole matches the drawer surface (${scheme})`, async ({ page, loginAsAdmin }) => {
     await seedProfiles([makeProfile(0, { starMatchScore: 8 })]);
     await page.emulateMedia({ colorScheme: scheme });
     await loginAsAdmin();
 
-    const card = profileRows(page).first();
-    const ring = card.getByRole('img', { name: 'Star match score 8 of 10' });
+    await profileRows(page)
+      .first()
+      .getByRole('button', { name: /^View / })
+      .click();
+    const drawer = page.getByRole('dialog');
+    const ring = drawer.getByRole('img', { name: 'Star match score 8 of 10' });
     await expect(ring).toBeVisible();
 
-    const { hole, surround, delta } = await holeVersusSurround(card, ring);
+    const { hole, surround, delta } = await holeVersusSurround(ring);
     console.log(`MEASURE ${scheme}: hole=${hole} surround=${surround} delta=${delta}`);
-    // The hole shows the card itself, so only anti-aliasing noise may remain.
-    expect(delta, `hole ${hole} vs card ${surround}`).toBeLessThanOrEqual(3);
+    // The hole shows the drawer itself, so only anti-aliasing noise may remain.
+    expect(delta, `hole ${hole} vs drawer ${surround}`).toBeLessThanOrEqual(3);
   });
 }
 
 test('ring thickness grows with the ring size', async ({ page, loginAsAdmin }) => {
+  // The login page's sample ring is 38px (decorative, so found by tag, not by role).
+  await page.goto('/login');
+  const loginRing = page.locator('app-score-ring [role="img"]').first();
+  await expect(loginRing).toBeVisible();
+  const small = await bandOf(loginRing);
+
+  // The profile drawer's score ring is 56px.
   await seedProfiles([makeProfile(0, { starMatchScore: 8 })]);
   await loginAsAdmin();
-
-  // The list card ring is 44px; the profile drawer's score ring is 56px.
-  const cardRing = profileRows(page).first().getByRole('img', { name: 'Star match score 8 of 10' });
-  await expect(cardRing).toBeVisible();
-  const bandOf = (ring: Locator) =>
-    ring.evaluate((element) => {
-      const band = element.firstElementChild as HTMLElement;
-      const mask = getComputedStyle(band).maskImage || getComputedStyle(band).webkitMaskImage;
-      // radial-gradient(circle closest-side, transparent calc(100% - Npx - …), #000 …)
-      return { mask, size: element.getBoundingClientRect().width };
-    });
-  const small = await bandOf(cardRing);
-
   await profileRows(page)
     .first()
     .getByRole('button', { name: /^View / })

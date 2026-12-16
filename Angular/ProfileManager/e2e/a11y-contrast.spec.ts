@@ -4,8 +4,8 @@ import { expect, test } from './support/fixtures';
 // WCAG 1.4.11 (non-text contrast, 3:1) for a form control's boundary and its focus indicator, and
 // 1.4.3 (text contrast, 4.5:1) for error text on the bare page background. Colours are read from
 // the real computed styles and composited in the browser (a 1x1 canvas), so translucent tokens
-// are measured as they are actually drawn, over the surfaces they sit on. The decorative aurora
-// backdrop behind the glass surfaces is not modelled.
+// are measured as they are actually drawn, over the surfaces they sit on. The faint dotted page
+// grid is not modelled.
 
 type Rgb = [number, number, number];
 

@@ -4,8 +4,8 @@ import { expect, profileRows, test } from './support/fixtures';
 
 // WCAG 1.4.11 (non-text contrast, 3:1): the zodiac icon on a profile card must stand out from the
 // card in both themes. Colours are read from the real computed styles and composited in the
-// browser (a 1x1 canvas), so the translucent glass card is measured as it is actually drawn. The
-// decorative aurora backdrop behind the card is not modelled.
+// browser (a 1x1 canvas), so the card is measured as it is actually drawn. The faint dotted page
+// grid behind the card is not modelled.
 
 type Rgb = [number, number, number];
 
@@ -42,7 +42,7 @@ async function iconPaint(page: Page, name: string): Promise<{ icon: Rgb; surface
     .getByTestId('profile-card')
     .filter({ hasText: name })
     .evaluate((card) => {
-      const wrapper = card.querySelector('span.size-4 > span')!;
+      const wrapper = card.querySelector('span[title] > span:has(ng-icon)')!;
       const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
       ctx.canvas.width = ctx.canvas.height = 1;
       const fill = (color: string) => {

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { PROFILE_STATUS } from '../src/app/constant/common.const';
 import { ADMIN_USER, makeProfile, seedProfiles } from './support/emulator';
-import { expect, profilesTotal, selectStatusFilter, statusFilter, test } from './support/fixtures';
+import { expect, profilesTotal, selectStatusFilter, statusChip, test } from './support/fixtures';
 
 const submitLogin = async (page: Page) => {
   await page.locator('#login-email').fill(ADMIN_USER.email);
@@ -187,7 +187,9 @@ test.describe('authentication', () => {
       ),
     );
     await loginAsAdmin();
-    await expect(profilesTotal(page)).toHaveText(/^14 profiles$/);
+    // The default "Active" filter hides the 6 Accepted profiles.
+    await expect(statusChip(page, 'Active')).toHaveAttribute('aria-pressed', 'true');
+    await expect(profilesTotal(page)).toHaveText(/^8 profiles$/);
     await selectStatusFilter(page, PROFILE_STATUS.ACCEPTED);
     await expect(profilesTotal(page)).toHaveText(/^6 profiles$/);
 
@@ -202,7 +204,7 @@ test.describe('authentication', () => {
       await expect(page).toHaveURL(/\/$/, { timeout: 3000 });
     }).toPass();
 
-    await expect(statusFilter(page)).toHaveText(/All statuses/);
-    await expect(profilesTotal(page)).toHaveText(/^14 profiles$/);
+    await expect(statusChip(page, 'Active')).toHaveAttribute('aria-pressed', 'true');
+    await expect(profilesTotal(page)).toHaveText(/^8 profiles$/);
   });
 });

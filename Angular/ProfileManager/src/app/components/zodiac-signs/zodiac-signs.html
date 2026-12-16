@@ -46,12 +46,15 @@
         </span>
         <div class="min-w-0">
           <p class="truncate text-sm leading-tight font-semibold">{{ item.key | zodiacLabel }}</p>
-          <p class="text-muted-foreground text-xs">Compatible stars</p>
+          <p class="text-muted-foreground text-xs">Stars in this sign · match score</p>
         </div>
       </div>
       <div class="flex flex-wrap gap-1.5">
         @for (star of item.stars; track star) {
-          <span hlmBadge variant="secondary" class="border-border">{{ star }}</span>
+          <span hlmBadge variant="secondary" class="border-border">
+            <span>{{ star }}</span>
+            <span class="text-muted-foreground tabular-nums">{{ starScores[star] }}</span>
+          </span>
         }
       </div>
     </li>

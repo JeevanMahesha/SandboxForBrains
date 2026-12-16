@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { makeProfile, seedProfiles } from './support/emulator';
-import { expect, profilesTotal, test } from './support/fixtures';
+import { expect, profileRows, profilesTotal, statusChip, test } from './support/fixtures';
 
 /** The first-profile prompt shown when no profile exists at all (not the "nothing matches" one). */
 const firstProfilePrompt = (page: Page) =>
@@ -52,5 +52,30 @@ test.describe('empty profiles list', () => {
 
     await expect(profilesTotal(page)).toHaveText(/^1 profile$/);
     await expect(page.getByText('No profiles yet')).toHaveCount(0);
+  });
+
+  test('says there are no active profiles when only Accepted and Rejected ones exist', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    await seedProfiles([
+      makeProfile(0, { name: 'Done Accepted', profileStatusId: 'ACCEPTED' }),
+      makeProfile(1, { name: 'Done Rejected', profileStatusId: 'REJECTED' }),
+    ]);
+    await loginAsAdmin();
+
+    const prompt = page.getByRole('status').filter({ hasText: 'No active profiles' });
+    await expect(prompt).toBeVisible();
+    await expect(page.getByText('No profiles yet')).toHaveCount(0);
+    await expect(profileRows(page)).toHaveCount(0);
+    await expect(statusChip(page, 'Active')).toHaveAttribute('aria-pressed', 'true');
+
+    await prompt.getByRole('button', { name: 'Show all profiles' }).click();
+
+    await expect(statusChip(page, 'All')).toHaveAttribute('aria-pressed', 'true');
+    await expect(profileRows(page)).toHaveCount(2);
+    await expect(profileRows(page).filter({ hasText: 'Done Accepted' })).toHaveCount(1);
+    await expect(profileRows(page).filter({ hasText: 'Done Rejected' })).toHaveCount(1);
+    await expect(prompt).toHaveCount(0);
   });
 });

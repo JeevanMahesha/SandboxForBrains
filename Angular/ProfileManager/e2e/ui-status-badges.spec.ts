@@ -1,12 +1,12 @@
 import type { Page } from '@playwright/test';
 import { PROFILE_STATUS } from '../src/app/constant/common.const';
 import { makeProfile, seedProfiles } from './support/emulator';
-import { expect, profileRows, test } from './support/fixtures';
+import { expect, profileRows, selectStatusFilter, test } from './support/fixtures';
 
 // Every status pill must stay readable (WCAG 1.4.3, 4.5:1) in both themes, and must follow the
 // theme: a pale pastel block on the dark glass is the failure this guards against. Colours are
 // read from the real computed styles and composited in the browser (a 1x1 canvas) over the
-// backgrounds of the pill's ancestors. The decorative aurora backdrop is not modelled.
+// backgrounds of the pill's ancestors. The dotted page grid behind the cards is not modelled.
 
 type Rgb = [number, number, number];
 const STATUS_KEYS = Object.keys(PROFILE_STATUS) as (keyof typeof PROFILE_STATUS)[];
@@ -60,6 +60,8 @@ for (const theme of ['light', 'dark'] as const) {
     );
     await page.emulateMedia({ colorScheme: 'light' });
     await loginAsAdmin();
+    // The default Active filter hides Accepted and Rejected; "All" shows every status.
+    await selectStatusFilter(page, 'All');
     await expect(profileRows(page)).toHaveCount(STATUS_KEYS.length);
     // The pill has transition-all: without this the colours are read mid-fade from the light theme.
     await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });

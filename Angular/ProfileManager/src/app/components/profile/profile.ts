@@ -45,7 +45,9 @@ import {
 } from '../../constant/common.const';
 import { TOOLBAR_ACTIONS } from '../../constant/toolbar.const';
 import { Comment, ProfileDetail } from '../../models/profile.model';
+import { DisplayMobilePipe } from '../../pipes/display-mobile.pipe';
 import { MobileUrlPipe } from '../../pipes/mobile-url.pipe';
+import { CopyButton } from '../shared/copy-button/copy-button';
 import { TimeAgoPipe } from '../../pipes/time-ago.pipe';
 import { ConfirmService } from '../../services/confirm.service';
 import { ProfileActionsService } from '../../services/profile-actions.service';
@@ -64,6 +66,8 @@ import { createProfileForm } from './profile-form';
     DatePipe,
     TimeAgoPipe,
     MobileUrlPipe,
+    DisplayMobilePipe,
+    CopyButton,
     ProfileAvatar,
     ScoreRing,
     BrnSheetContent,
@@ -209,8 +213,9 @@ export class Profile {
     });
   }
 
-  copyToClipboard(value: string | null | undefined, label: string): void {
-    this.profileActions.copyToClipboard(value, label);
+  /** A Call or WhatsApp tap from the drawer counts as contact. */
+  recordContact(): void {
+    this.profileActions.recordContact(this.selectedProfileId());
   }
 
   closeDrawer(): void {

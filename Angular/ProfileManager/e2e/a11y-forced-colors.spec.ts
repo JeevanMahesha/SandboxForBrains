@@ -5,7 +5,7 @@ import {
   openNewProfileWizard,
   openProfileDrawer,
   profileRows,
-  statusFilter,
+  statusChip,
   test,
 } from './support/fixtures';
 
@@ -58,7 +58,7 @@ test.describe('forced colors (Windows High Contrast)', () => {
     });
   });
 
-  test('status colour marks stay visible: the card edge and the dots next to status names', async ({
+  test('status colour marks stay visible: the dots next to status names', async ({
     page,
     loginAsAdmin,
   }) => {
@@ -78,17 +78,8 @@ test.describe('forced colors (Windows High Contrast)', () => {
     };
 
     await visible(
-      profileRows(page).first().locator('span[aria-hidden="true"][class*="h-[3px]"]'),
-      'card status edge',
-    );
-
-    await statusFilter(page).click();
-    await visible(
-      page
-        .getByRole('option', { name: 'Accepted', exact: true })
-        .locator('span[class*="rounded-full"]')
-        .first(),
-      'status filter dot',
+      statusChip(page, 'Accepted').locator('span[aria-hidden="true"]').first(),
+      'status chip dot',
     );
   });
 

@@ -35,8 +35,8 @@ test.describe('loading indicators and motion preferences', () => {
 
     await page.route(/runQuery/, slowQueries);
     const spinner = page.getByRole('status', { name: 'Searching' });
-    await page.getByPlaceholder('Search by full ID or phone').fill('MOTION-001');
-    await page.getByPlaceholder('Search by full ID or phone').press('Enter');
+    await page.getByPlaceholder('Search name, full ID or phone').fill('MOTION-001');
+    await page.getByPlaceholder('Search name, full ID or phone').press('Enter');
     await expect(spinner).toBeVisible();
 
     // Not a rotation (large-scale motion), but still visibly alive: a slow, endless pulse.

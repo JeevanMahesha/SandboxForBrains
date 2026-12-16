@@ -1,12 +1,18 @@
 import { ARIES_LABEL } from './support/constants';
 import { PROFILE_STATUS, STAR_SCORES } from '../src/app/constant/common.const';
 import { clearFirestore, makeProfile, seedProfiles } from './support/emulator';
-import { expect, openProfileDrawer, profileRows, test } from './support/fixtures';
+import {
+  expect,
+  openProfileDrawer,
+  profileRows,
+  selectStatusFilter,
+  test,
+} from './support/fixtures';
 
 const ASHWINI_LABEL = `Ashwini (${STAR_SCORES.Ashwini})`;
 
 test.describe('view profile drawer', () => {
-  test('call and WhatsApp links use the stored number and a neutral, unprefilled chat', async ({
+  test('call and WhatsApp links use the stored number, and WhatsApp prefills an editable greeting', async ({
     page,
     loginAsAdmin,
   }) => {
@@ -19,7 +25,7 @@ test.describe('view profile drawer', () => {
 
     await expect(dialog.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute(
       'href',
-      'https://wa.me/919876543210',
+      'https://wa.me/919876543210?text=Hello%2C%20this%20is%20Jeevan.',
     );
     await expect(dialog.getByRole('link', { name: 'Call' })).toHaveAttribute(
       'href',
@@ -42,6 +48,9 @@ test.describe('view profile drawer', () => {
       }),
     ]);
     await loginAsAdmin();
+    // The default Active filter hides Accepted profiles.
+    await selectStatusFilter(page, 'All');
+    await expect(profileRows(page)).toHaveCount(1);
 
     await openProfileDrawer(page, 'View');
     // Not scoped by accessible name: it tracks the heading, which changes to "Edit Profile" below.

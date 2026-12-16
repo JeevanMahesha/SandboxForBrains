@@ -24,6 +24,7 @@ import { FIRESTORE } from '../firebase/provide-firebase';
 import { Comment, ProfileDetail } from '../models/profile.model';
 import { SortOption, ToolbarAction } from '../models/toolbar.model';
 import { toCanonicalMobileNumber } from '../utils/mobile-number.util';
+import { toNameSearchKey } from '../utils/name-search.util';
 import { AuthService } from './auth.service';
 
 /** The existing profile that already uses a Matrimony ID or mobile number. */
@@ -620,17 +621,44 @@ export class ProfilesService {
     return statusOk && starOk && searchOk;
   }
 
-  async updateProfile(id: string, profileData: Partial<ProfileDetail>): Promise<void> {
+  /**
+   * Saves an edit. `contact: true` also stamps `lastContactedAt` (a status change is contact; a
+   * plain edit such as fixing a typo is not, so it does not move the profile in "waiting longest").
+   */
+  async updateProfile(
+    id: string,
+    profileData: Partial<ProfileDetail>,
+    { contact = false }: { contact?: boolean } = {},
+  ): Promise<void> {
     // The loaded profile also carries values that are not stored fields to write back: the
-    // document id (derived), and createdAt/updatedAt (immutable creation time, server-set
-    // update time). Sending them persisted a stray `id` and rewrote createdAt on every edit.
-    const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...fields } = profileData;
+    // document id (derived), createdAt/updatedAt (immutable creation time, server-set update
+    // time) and the server-maintained lastContactedAt/nameLower. Sending them persisted a stray
+    // `id` and rewrote createdAt on every edit.
+    const {
+      id: _id,
+      createdAt: _createdAt,
+      updatedAt: _updatedAt,
+      lastContactedAt: _lastContactedAt,
+      nameLower: _nameLower,
+      ...fields
+    } = profileData;
     const previous = this.profilesResource.hasValue()
       ? this.profilesResource.value().find((row) => String(row.id) === id)
       : undefined;
+    // An edit-form save that changes the status or adds a note is contact as well.
+    const isContact =
+      contact ||
+      (!!previous &&
+        (('profileStatusId' in fields && fields.profileStatusId !== previous.profileStatusId) ||
+          (fields.comments?.length ?? 0) > (previous.comments?.length ?? 0)));
     const { api, db } = await this.loadFirestore();
     const docRef = api.doc(db, 'profiles', id);
-    await api.updateDoc(docRef, { ...fields, updatedAt: api.serverTimestamp() });
+    await api.updateDoc(docRef, {
+      ...fields,
+      ...(typeof fields.name === 'string' ? { nameLower: toNameSearchKey(fields.name) } : {}),
+      ...(isContact ? { lastContactedAt: api.serverTimestamp() } : {}),
+      updatedAt: api.serverTimestamp(),
+    });
     if (this.editMayChangeMatches(previous, fields)) {
       this.matchesMayBeStale = true;
     }
@@ -670,7 +698,7 @@ export class ProfilesService {
       : null;
     this.setRowStatus(id, statusId);
     try {
-      await this.updateProfile(id, { profileStatusId: statusId });
+      await this.updateProfile(id, { profileStatusId: statusId }, { contact: true });
       // The list is not reloaded here, so under a status filter the card stays and the total is
       // off by one until something refreshes it; make that next refresh a recount.
       if (this.filterOptions().profileStatus) this.matchesMayBeStale = true;
@@ -699,17 +727,39 @@ export class ProfilesService {
     const docRef = api.doc(db, 'profiles', id);
     await api.updateDoc(docRef, {
       comments: api.arrayUnion(note),
+      lastContactedAt: api.serverTimestamp(),
       updatedAt: api.serverTimestamp(),
     });
     return note;
+  }
+
+  /**
+   * Records a call or WhatsApp tap as contact (`lastContactedAt` only; `updatedAt` is left alone,
+   * as nothing about the profile changed). Fire and forget: the call or chat must open whatever
+   * happens here, so a failure is only reported, never thrown.
+   */
+  async recordContact(id: string): Promise<void> {
+    try {
+      const { api, db } = await this.loadFirestore();
+      await api.updateDoc(api.doc(db, 'profiles', id), {
+        lastContactedAt: api.serverTimestamp(),
+      });
+    } catch (error) {
+      this.errorHandler.handleError(error);
+    }
   }
 
   async addProfile(profileData: Partial<ProfileDetail>) {
     const { api, profiles } = await this.loadFirestore();
     const profileToAdd = {
       ...profileData,
+      ...(typeof profileData.name === 'string'
+        ? { nameLower: toNameSearchKey(profileData.name) }
+        : {}),
       createdAt: api.serverTimestamp(),
       updatedAt: api.serverTimestamp(),
+      // A new profile is "waiting" from the moment it is added.
+      lastContactedAt: api.serverTimestamp(),
     };
     return api.addDoc(profiles, profileToAdd);
   }
@@ -797,6 +847,8 @@ export class ProfilesService {
       comments,
       createdAt: data?.['createdAt']?.toDate() || new Date(),
       updatedAt: data?.['updatedAt']?.toDate() || new Date(),
+      // Absent on documents the backfill has not reached yet.
+      lastContactedAt: data?.['lastContactedAt']?.toDate?.(),
     } as unknown as ProfileDetail;
   }
 }

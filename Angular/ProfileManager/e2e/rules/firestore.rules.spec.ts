@@ -117,6 +117,7 @@ test.describe('profiles collection', () => {
     await assertSucceeds(
       updateDoc(doc(adminDb(), 'profiles/existing'), {
         name: 'Updated',
+        nameLower: 'updated',
         updatedAt: serverTimestamp(),
       }),
     );
@@ -127,6 +128,7 @@ test.describe('profiles collection', () => {
 /** A profile the way the app creates it: every form field plus server timestamps. */
 const newProfile = (overrides: Record<string, unknown> = {}) => ({
   name: 'Rules Test',
+  nameLower: 'rules test',
   mobileNumber: '+919876543210',
   zodiacSign: 'aries',
   star: null,
@@ -139,6 +141,7 @@ const newProfile = (overrides: Record<string, unknown> = {}) => ({
   comments: [{ value: 'First note', createDateAndTime: new Date() }],
   createdAt: serverTimestamp(),
   updatedAt: serverTimestamp(),
+  lastContactedAt: serverTimestamp(),
   ...overrides,
 });
 
@@ -312,6 +315,67 @@ test.describe('profile validation on update', () => {
 
   test('deleting stays admin-only and unconditional', async () => {
     await assertSucceeds(deleteDoc(existing()));
+  });
+});
+
+test.describe('name search key and last contact', () => {
+  const existing = () => doc(adminDb(), 'profiles/existing');
+  const create = (data: Record<string, unknown>) => setDoc(doc(adminDb(), 'profiles/new'), data);
+
+  test('nameLower must be the name lower-cased, on create and on every rename', async () => {
+    await assertFails(create(without(newProfile(), 'nameLower')));
+    await assertFails(create(newProfile({ nameLower: 'Rules Test' })));
+    await assertFails(create(newProfile({ nameLower: 'someone else' })));
+    const stamp = { updatedAt: serverTimestamp() };
+    await assertFails(updateDoc(existing(), { name: 'Kavya Menon', ...stamp }));
+    await assertFails(updateDoc(existing(), { name: 'Kavya Menon', nameLower: 'kavya', ...stamp }));
+    await assertSucceeds(
+      updateDoc(existing(), { name: 'Kavya Menon', nameLower: 'kavya menon', ...stamp }),
+    );
+  });
+
+  test('lastContactedAt is the server time', async () => {
+    await assertFails(create(newProfile({ lastContactedAt: new Date('2001-01-01') })));
+    await assertSucceeds(create(newProfile()));
+    // A status change or a note stamps it together with updatedAt.
+    await assertSucceeds(
+      updateDoc(existing(), {
+        profileStatusId: 'CONTACTED',
+        lastContactedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(existing(), {
+        lastContactedAt: new Date('2001-01-01'),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  test('a call or WhatsApp tap writes lastContactedAt alone, without updatedAt', async () => {
+    await assertSucceeds(updateDoc(existing(), { lastContactedAt: serverTimestamp() }));
+    // ...but nothing else may ride along without the updatedAt stamp.
+    await assertFails(
+      updateDoc(existing(), { lastContactedAt: serverTimestamp(), profileStatusId: 'ACCEPTED' }),
+    );
+    await assertFails(
+      updateDoc(doc(userDb(), 'profiles/existing'), { lastContactedAt: serverTimestamp() }),
+    );
+  });
+
+  test('the backfill may copy updatedAt into a missing lastContactedAt, once', async () => {
+    const updatedAt = new Date('2025-01-02T03:04:05Z');
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(asFirestore(ctx), 'profiles/old'), { ...VALID_PROFILE, updatedAt });
+    });
+    const old = doc(adminDb(), 'profiles/old');
+    // Any other date is refused.
+    await assertFails(updateDoc(old, { lastContactedAt: new Date('2025-06-01') }));
+    await assertSucceeds(updateDoc(old, { lastContactedAt: updatedAt, nameLower: 'rules test' }));
+    // Once set, it can only move to the server time.
+    await assertFails(updateDoc(old, { lastContactedAt: new Date('2025-01-01') }));
+    await assertSucceeds(updateDoc(old, { lastContactedAt: serverTimestamp() }));
   });
 });
 

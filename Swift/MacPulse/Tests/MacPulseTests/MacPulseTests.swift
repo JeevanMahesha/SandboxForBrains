@@ -340,3 +340,122 @@ struct SpeedTestParsingTests {
         #expect(formatMbps(0) == "0 bps")
     }
 }
+
+struct FreezeRiskTests {
+    private let gb: UInt64 = 1 << 30
+    private let mb: UInt64 = 1 << 20
+
+    private func snap(swap: UInt64, pressure: MemoryPressure = .normal, compressedFraction: Double = 0.1,
+                      at t: TimeInterval, from t0: Date) -> Snapshot {
+        var mem = MemoryStats()
+        mem.total = 16 << 30
+        mem.used = 12 << 30
+        mem.compressed = UInt64(Double(mem.total) * compressedFraction)
+        mem.swapUsed = swap
+        mem.swapTotal = 8 << 30
+        mem.pressure = pressure
+        return Snapshot(date: t0.addingTimeInterval(t), cpu: 10, memory: mem, storage: nil, battery: nil,
+                        thermal: .nominal, groups: [])
+    }
+
+    @Test func test_lowWhenSwapIsSteady() {
+        var risk = FreezeRisk()
+        let t0 = Date()
+        for t in stride(from: 0.0, through: 300, by: 5) {
+            #expect(risk.update(snap(swap: 3 * gb, at: t, from: t0)).level == .low)
+        }
+    }
+
+    @Test func test_risingWhenSwapGrowsHalfAGigabyteInTwoMinutes() {
+        var risk = FreezeRisk()
+        let t0 = Date()
+        _ = risk.update(snap(swap: 1 * gb, at: 0, from: t0))
+        let r = risk.update(snap(swap: 1 * gb + 600 * mb, at: 100, from: t0))
+        #expect(r.level == .rising)
+        #expect(r.swapGrowth == 600 * mb)
+        #expect(r.alert == false)
+    }
+
+    @Test func test_growthOutsideTheWindowDoesNotCount() {
+        var risk = FreezeRisk()
+        let t0 = Date()
+        _ = risk.update(snap(swap: 1 * gb, at: 0, from: t0))
+        _ = risk.update(snap(swap: 2 * gb, at: 10, from: t0))           // grew, then stayed flat
+        #expect(risk.update(snap(swap: 2 * gb, at: 140, from: t0)).level == .low)
+    }
+
+    @Test func test_risingOnWarningPressureAlone() {
+        var risk = FreezeRisk()
+        #expect(risk.update(snap(swap: 0, pressure: .warning, at: 0, from: Date())).level == .rising)
+    }
+
+    @Test func test_fastGrowthAloneIsOnlyRising() {
+        var risk = FreezeRisk()
+        let t0 = Date()
+        _ = risk.update(snap(swap: 0, at: 0, from: t0))
+        for t in stride(from: 5.0, through: 60, by: 5) {               // +2 GB but normal pressure, little compression
+            #expect(risk.update(snap(swap: 2 * gb, at: t, from: t0)).level == .rising)
+        }
+    }
+
+    @Test func test_highNeedsGrowthPlusPressureHeldTwentySecondsThenAlertsOnce() {
+        var risk = FreezeRisk()
+        let t0 = Date()
+        _ = risk.update(snap(swap: 0, at: 0, from: t0))
+        #expect(risk.update(snap(swap: 1200 * mb, pressure: .warning, at: 30, from: t0)).level == .rising)   // hold starts
+        #expect(risk.update(snap(swap: 1300 * mb, pressure: .warning, at: 45, from: t0)).level == .rising)   // 15 s
+        let high = risk.update(snap(swap: 1400 * mb, pressure: .warning, at: 50, from: t0))                    // 20 s
+        #expect(high.level == .high)
+        #expect(high.alert)
+        #expect(risk.update(snap(swap: 1500 * mb, pressure: .warning, at: 55, from: t0)).alert == false)     // once
+    }
+
+    @Test func test_highOnGrowthPlusHeavyCompression() {
+        var risk = FreezeRisk()
+        let t0 = Date()
+        _ = risk.update(snap(swap: 0, at: 0, from: t0))
+        _ = risk.update(snap(swap: 1100 * mb, compressedFraction: 0.35, at: 10, from: t0))
+        #expect(risk.update(snap(swap: 1100 * mb, compressedFraction: 0.35, at: 30, from: t0)).level == .high)
+    }
+
+    @Test func test_brokenHoldRestarts() {
+        var risk = FreezeRisk()
+        let t0 = Date()
+        _ = risk.update(snap(swap: 0, at: 0, from: t0))
+        _ = risk.update(snap(swap: 1100 * mb, pressure: .warning, at: 10, from: t0))
+        _ = risk.update(snap(swap: 1100 * mb, pressure: .normal, at: 20, from: t0))        // pressure eased: hold broken
+        #expect(risk.update(snap(swap: 1100 * mb, pressure: .warning, at: 30, from: t0)).level == .rising)
+        #expect(risk.update(snap(swap: 1100 * mb, pressure: .warning, at: 50, from: t0)).level == .high)
+    }
+
+    @Test func test_criticalPressureIsHighImmediately() {
+        var risk = FreezeRisk()
+        let r = risk.update(snap(swap: 0, pressure: .critical, at: 0, from: Date()))
+        #expect(r.level == .high)
+        #expect(r.alert)
+    }
+
+    @Test func test_rearmsOnlyAfterTwoMinutesLowAndRespectsCooldown() {
+        var risk = FreezeRisk()
+        let t0 = Date()
+        #expect(risk.update(snap(swap: 0, pressure: .critical, at: 0, from: t0)).alert)
+        _ = risk.update(snap(swap: 0, at: 10, from: t0))                                    // low from 10 s
+        #expect(risk.update(snap(swap: 0, pressure: .critical, at: 100, from: t0)).alert == false)   // low only 90 s
+        _ = risk.update(snap(swap: 0, at: 110, from: t0))                                   // low again from 110 s
+        _ = risk.update(snap(swap: 0, at: 240, from: t0))                                   // low 130 s: re-armed
+        #expect(risk.update(snap(swap: 0, pressure: .critical, at: 300, from: t0)).alert == false)   // but < 10 min cooldown
+        _ = risk.update(snap(swap: 0, at: 310, from: t0))
+        _ = risk.update(snap(swap: 0, at: 500, from: t0))
+        #expect(risk.update(snap(swap: 0, pressure: .critical, at: 700, from: t0)).alert)            // > 10 min, re-armed
+    }
+
+    @Test func test_risingInBetweenKeepsItDisarmed() {
+        var risk = FreezeRisk()
+        let t0 = Date()
+        _ = risk.update(snap(swap: 0, pressure: .critical, at: 0, from: t0))
+        for t in stride(from: 10.0, through: 900, by: 10) {                                 // stays Rising for 15 min
+            _ = risk.update(snap(swap: 0, pressure: .warning, at: t, from: t0))
+        }
+        #expect(risk.update(snap(swap: 0, pressure: .critical, at: 910, from: t0)).alert == false)
+    }
+}

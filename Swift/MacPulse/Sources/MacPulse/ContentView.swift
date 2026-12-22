@@ -489,7 +489,7 @@ struct ProcessRow: View {
         HStack(spacing: 8) {
             icon.frame(width: 22, height: 22)
             VStack(alignment: .leading, spacing: 1) {
-                Text(group.name).lineLimit(1)
+                Text(group.displayName).lineLimit(1)
                 Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()

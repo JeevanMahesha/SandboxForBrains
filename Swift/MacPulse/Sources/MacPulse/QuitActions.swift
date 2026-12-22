@@ -20,7 +20,7 @@ enum QuitActions {
         guard canQuit(group) else { return }
 
         let alert = NSAlert()
-        alert.messageText = "Quit \(group.name)?"
+        alert.messageText = "Quit \(group.displayName)?"
         let count = group.pids.count
         alert.informativeText = "This will close \(count) process\(count == 1 ? "" : "es") using "
             + "\(formatBytes(group.memBytes)). Unsaved work may be lost."

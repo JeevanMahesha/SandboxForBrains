@@ -9,21 +9,88 @@ struct GroupingTests {
         #expect(ProcessGrouping.bundlePath(fromExecutable: "/usr/bin/node") == nil)
     }
 
-    @Test func test_groupsHelpersAndChildrenUnderTheirApp() {
+    @Test func test_groupsHelpersUnderTheirApp() {
         let procs = [
             RawProcess(pid: 10, ppid: 1, name: "Cursor", path: "/Applications/Cursor.app/Contents/MacOS/Cursor", memBytes: 100, cpuPercent: 5),
             RawProcess(pid: 11, ppid: 10, name: "Cursor Helper", path: "/Applications/Cursor.app/Contents/Frameworks/Cursor Helper.app/Contents/MacOS/Cursor Helper", memBytes: 300, cpuPercent: 10),
-            RawProcess(pid: 12, ppid: 11, name: "node", path: "/usr/local/bin/node", memBytes: 600, cpuPercent: 20),
             RawProcess(pid: 20, ppid: 1, name: "mds", path: "/System/Library/Frameworks/CoreServices.framework/mds", memBytes: 50, cpuPercent: 1),
         ]
         let groups = ProcessGrouping.group(procs)
         let cursor = groups.first { $0.name == "Cursor" }
-        #expect(cursor?.pids.count == 3)
-        #expect(cursor?.memBytes == 1000)
-        #expect(cursor?.cpuPercent == 35)
-        #expect(cursor?.topChild == "node")
-        #expect(groups.contains { $0.name == "mds" && $0.bundlePath == nil })
+        #expect(cursor?.pids.count == 2)
+        #expect(cursor?.memBytes == 400)
+        #expect(cursor?.cpuPercent == 15)
+        #expect(cursor?.topChild == "Cursor Helper")
+        #expect(groups.contains { $0.name == "mds" && $0.bundlePath == nil && $0.rootPid == nil })
         #expect(groups.count == 2)
+    }
+
+    // Code.app -> Code Helper -> claude -> node, node; Terminal.app -> login -> zsh -> claude -> node
+    private var agentTrees: [RawProcess] {
+        [
+            RawProcess(pid: 10, ppid: 1, name: "Code", path: "/Applications/Visual Studio Code.app/Contents/MacOS/Code", memBytes: 100, cpuPercent: 1),
+            RawProcess(pid: 11, ppid: 10, name: "Code Helper", path: "/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper.app/Contents/MacOS/Code Helper", memBytes: 200, cpuPercent: 1),
+            RawProcess(pid: 12, ppid: 11, name: "claude", path: "/Users/me/.local/bin/claude", memBytes: 500, cpuPercent: 10),
+            RawProcess(pid: 13, ppid: 12, name: "node", path: "/opt/homebrew/bin/node", memBytes: 2000, cpuPercent: 30),
+            RawProcess(pid: 14, ppid: 13, name: "node", path: "/opt/homebrew/bin/node", memBytes: 1000, cpuPercent: 20),
+            RawProcess(pid: 20, ppid: 1, name: "Terminal", path: "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal", memBytes: 80, cpuPercent: 1),
+            RawProcess(pid: 21, ppid: 20, name: "login", path: "/usr/bin/login", memBytes: 5, cpuPercent: 0),
+            RawProcess(pid: 22, ppid: 21, name: "-zsh", path: "/bin/zsh", memBytes: 5, cpuPercent: 0),
+            RawProcess(pid: 23, ppid: 22, name: "claude", path: "/Users/me/.local/bin/claude", memBytes: 700, cpuPercent: 5),
+            RawProcess(pid: 24, ppid: 23, name: "node", path: "/opt/homebrew/bin/node", memBytes: 300, cpuPercent: 5),
+        ]
+    }
+
+    @Test func test_cliTreeStartedByAnAppIsItsOwnGroup() {
+        let groups = ProcessGrouping.group(agentTrees)
+        let tree = groups.first { $0.rootPid == 12 }
+        #expect(tree?.name == "claude")
+        #expect(Set(tree?.pids ?? []) == [12, 13, 14])
+        #expect(tree?.memBytes == 3500)
+        #expect(tree?.topChild == "node")
+        #expect(tree?.bundlePath == nil)
+        #expect(tree?.isCLITree == true)
+        let code = groups.first { $0.name == "Visual Studio Code" }
+        #expect(Set(code?.pids ?? []) == [10, 11])                     // the agent's memory no longer hides in Code
+    }
+
+    @Test func test_cliTreeStartedFromAShellIsItsOwnGroupAndShellsStayWithTheirApp() {
+        let groups = ProcessGrouping.group(agentTrees)
+        let tree = groups.first { $0.rootPid == 23 }
+        #expect(Set(tree?.pids ?? []) == [23, 24])
+        let terminal = groups.first { $0.name == "Terminal" }
+        #expect(Set(terminal?.pids ?? []) == [20, 21, 22])             // login and zsh stay with Terminal
+        #expect(groups.count == 4)
+    }
+
+    @Test func test_twoTreesWithTheSameNameStaySeparate() {
+        let trees = ProcessGrouping.group(agentTrees).filter { $0.name == "claude" }
+        #expect(trees.count == 2)
+        #expect(Set(trees.map(\.id)).count == 2)
+    }
+
+    @Test func test_daemonsWithoutAnAppStillGroupByName() {
+        let procs = [
+            RawProcess(pid: 30, ppid: 1, name: "mdworker_shared", path: "/System/Library/mdworker_shared", memBytes: 10, cpuPercent: 0),
+            RawProcess(pid: 31, ppid: 1, name: "mdworker_shared", path: "/System/Library/mdworker_shared", memBytes: 10, cpuPercent: 0),
+        ]
+        let groups = ProcessGrouping.group(procs)
+        #expect(groups.count == 1)
+        #expect(groups.first?.rootPid == nil)
+    }
+
+    @Test func test_folderNameFromWorkingDirectory() {
+        #expect(ProcessGrouping.folderName("/Users/me/WorkSpace/SandboxForBrains", home: "/Users/me") == "SandboxForBrains")
+        #expect(ProcessGrouping.folderName("/Users/me", home: "/Users/me") == "~")
+        #expect(ProcessGrouping.folderName("/", home: "/Users/me") == nil)
+        #expect(ProcessGrouping.folderName("", home: "/Users/me") == nil)
+    }
+
+    @Test func test_displayNameIncludesTheFolder() {
+        var g = ProcGroup(id: "tree:12", name: "claude", bundlePath: nil, pids: [12], memBytes: 1, cpuPercent: 0, topChild: "claude")
+        #expect(g.displayName == "claude")
+        g.folder = "SandboxForBrains"
+        #expect(g.displayName == "claude — SandboxForBrains")
     }
 
     @Test func test_survivesParentCycles() {

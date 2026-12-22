@@ -85,7 +85,7 @@ struct AlertRules {
         var alerts: [PulseAlert] = []
         let pct = { (v: Double) in Int(v.rounded()) }
         // Built lazily: only formatted when an alert is actually produced.
-        let memHog = { s.topMemory.map { "\($0.name) is using \(formatBytes($0.memBytes))." } ?? "" }
+        let memHog = { s.topMemory.map { "\($0.displayName) is using \(formatBytes($0.memBytes))." } ?? "" }
         let secs = Int(sustained)
 
         // These two are level signals (returned every sample while true), so the engine rate-limits them.

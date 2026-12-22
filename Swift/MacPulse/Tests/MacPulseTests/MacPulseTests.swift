@@ -133,13 +133,6 @@ struct AlertRuleTests {
         #expect(rules.evaluate(snapshot()).isEmpty)
     }
 
-    @Test func test_criticalPressureNamesTheHog() {
-        var rules = AlertRules()
-        let alerts = rules.evaluate(snapshot(pressure: .critical))
-        #expect(alerts.first?.id == "memory-pressure")
-        #expect(alerts.first?.body.contains("Hog") == true)
-    }
-
     @Test func test_cpuMustBeSustainedThenFiresOnce() {
         var rules = AlertRules()
         let t0 = Date()
@@ -202,15 +195,6 @@ struct AlertRuleTests {
         #expect(rules.evaluate(snapshot(storageUsedPercent: 82, at: t0.addingTimeInterval(25 * 3600))).isEmpty)
     }
 
-    @Test func test_swapReArmsOnlyWhenItEmptiesNotWhenTheFileGrows() {
-        var rules = AlertRules()
-        #expect(ids(rules.evaluate(snapshot(swapUsed: 18 << 29, swapTotal: 2 << 30))) == ["swap"])   // 9 of 10 GB-ish: 90%
-        #expect(rules.evaluate(snapshot(swapUsed: 18 << 29, swapTotal: 3 << 30)).isEmpty)           // file grew: 60%, no re-arm
-        #expect(rules.evaluate(snapshot(swapUsed: 27 << 29, swapTotal: 3 << 30)).isEmpty)           // 90% again: still the same episode
-        _ = rules.evaluate(snapshot(swapUsed: 0, swapTotal: 3 << 30))                                     // swap emptied
-        #expect(ids(rules.evaluate(snapshot(swapUsed: 8 << 30, swapTotal: 9 << 30))) == ["swap"])   // new episode
-    }
-
     @Test func test_significantSwapPercentMatchesTheAlertCondition() {
         var m = MemoryStats()
         m.swapUsed = 900 << 20; m.swapTotal = 1 << 30
@@ -225,15 +209,20 @@ struct AlertRuleTests {
         #expect(AlertEngine.shouldDeliver(cpu, lastDelivered: now.addingTimeInterval(-60), now: now))
     }
 
-    @Test func test_levelAlertsKeepTheirTenMinuteCooldown() {
+    @Test func test_thermalKeepsItsTenMinuteCooldown() {
         var rules = AlertRules()
-        let alerts = rules.evaluate(snapshot(pressure: .critical))
-        let pressure = alerts.first { $0.id == "memory-pressure" }
-        #expect(pressure?.cooldown == 600)
+        var s = snapshot()
+        s.thermal = .serious
+        let thermal = rules.evaluate(s).first { $0.id == "thermal" }
+        #expect(thermal?.cooldown == 600)
         let now = Date()
-        #expect(pressure.map { AlertEngine.shouldDeliver($0, lastDelivered: nil, now: now) } == true)
-        #expect(pressure.map { AlertEngine.shouldDeliver($0, lastDelivered: now.addingTimeInterval(-60), now: now) } == false)
-        #expect(pressure.map { AlertEngine.shouldDeliver($0, lastDelivered: now.addingTimeInterval(-601), now: now) } == true)
+        #expect(thermal.map { AlertEngine.shouldDeliver($0, lastDelivered: now.addingTimeInterval(-60), now: now) } == false)
+        #expect(thermal.map { AlertEngine.shouldDeliver($0, lastDelivered: now.addingTimeInterval(-601), now: now) } == true)
+    }
+
+    @Test func test_swapAndCriticalPressureAreLeftToFreezeRisk() {
+        var rules = AlertRules()
+        #expect(rules.evaluate(snapshot(pressure: .critical, swapUsed: 8 << 30, swapTotal: 9 << 30)).isEmpty)
     }
 
     @Test func test_newCrossingAfterRecoveryIsStillDeliveredWithin10Minutes() {
@@ -257,12 +246,6 @@ struct AlertRuleTests {
         #expect(ids(alerts) == ["gpu", "memory"])
         #expect(alerts.first { $0.id == "memory" }?.body.contains("Hog") == true)
         #expect(rules.evaluate(snapshot(gpu: nil)).isEmpty)                  // no GPU stats: nothing to alert
-    }
-
-    @Test func test_swapNeedsBothPercentAndSizeAndFiresImmediately() {
-        var rules = AlertRules()
-        #expect(rules.evaluate(snapshot(swapUsed: 900 << 20, swapTotal: 1 << 30)).isEmpty)          // 88% but tiny
-        #expect(ids(rules.evaluate(snapshot(swapUsed: 8 << 30, swapTotal: 9 << 30))) == ["swap"])   // 89% and 8 GB
     }
 
     @Test func test_storageFiresImmediatelyThenRemindsDaily() {
@@ -599,5 +582,39 @@ struct TreeControlTests {
         os.starts[12] = nil                                           // killed elsewhere
         control.dropExited()
         #expect(control.paused.isEmpty)
+    }
+}
+
+struct FreezeAlertTests {
+    private let tree = ProcGroup(id: "tree:12", name: "claude", bundlePath: nil, pids: [12, 13], memBytes: 6 << 30,
+                                 cpuPercent: 0, topChild: "node", rootPid: 12, folder: "SandboxForBrains")
+
+    @Test func test_namesTheCulpritAndOffersPauseForATree() {
+        let a = FreezeAlert.make(swapGrowth: 1400 << 20, culprit: tree, canPause: true)
+        #expect(a.title == "Your Mac may freeze soon")
+        #expect(a.body.contains("Swap grew \(formatBytes(1400 << 20)) in 2 min"))
+        #expect(a.body.contains("claude — SandboxForBrains is using \(formatBytes(6 << 30))"))
+        #expect(a.category == FreezeAlert.treeCategory)
+        #expect(a.groupId == "tree:12")
+    }
+
+    @Test func test_appCulpritOnlyGetsQuit() {
+        let app = ProcGroup(id: "/Applications/Edge.app", name: "Microsoft Edge", bundlePath: "/Applications/Edge.app",
+                            pids: [40], memBytes: 3 << 30, cpuPercent: 0, topChild: "Edge")
+        #expect(FreezeAlert.make(swapGrowth: 0, culprit: app, canPause: false).category == FreezeAlert.quitCategory)
+    }
+
+    @Test func test_noCulpritNoButtons() {
+        let a = FreezeAlert.make(swapGrowth: 0, culprit: nil, canPause: false)
+        #expect(a.category == nil)
+        #expect(a.groupId == nil)
+    }
+
+    @Test func test_pausedReminder() {
+        let paused = PausedTree(id: "tree:12", name: "claude — SandboxForBrains", rootPid: 12, stamps: [], pausedAt: Date())
+        let a = FreezeAlert.reminder(paused)
+        #expect(a.title == "claude — SandboxForBrains is still paused")
+        #expect(a.category == FreezeAlert.pausedCategory)
+        #expect(a.groupId == "tree:12")
     }
 }

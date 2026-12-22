@@ -37,7 +37,7 @@ enum QuitActions {
         }
     }
 
-    private static func terminate(_ group: ProcGroup, force: Bool) {
+    static func terminate(_ group: ProcGroup, force: Bool) {
         if let bundle = group.bundlePath {
             let matches = NSWorkspace.shared.runningApplications.filter { $0.bundleURL?.path == bundle }
             if !matches.isEmpty {

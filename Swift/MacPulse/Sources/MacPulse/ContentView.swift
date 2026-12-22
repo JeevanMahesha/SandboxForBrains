@@ -97,6 +97,7 @@ struct ContentView: View {
                 .controlSize(.small)
                 Spacer()
                 Button("Quit MacPulse") { NSApp.terminate(nil) }
+                    .buttonStyle(.glass)
                     .controlSize(.small)
             }
             Toggle("Compact menu bar item (CPU·RAM%)", isOn: $compactMenuBar)
@@ -324,9 +325,9 @@ struct CollapsibleCard<Summary: View, Details: View>: View {
                 Label(badgeLabel ?? "\(Int(percent.rounded()))%", systemImage: "exclamationmark.triangle.fill")
                     .font(.caption2.bold())
                     .lineLimit(1)
-                    .padding(.horizontal, 4).padding(.vertical, 1)
-                    .background(Color.red.opacity(0.18), in: Capsule())
-                    .foregroundStyle(.red)
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .foregroundStyle(.white)
+                    .glassEffect(.regular.tint(.red), in: .capsule)
             }
             Spacer(minLength: 4)
             // The badge takes the value's place while a card is at the alert level, so narrow cards still fit.
@@ -413,6 +414,7 @@ struct SpeedTestSection: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Button(test.isRunning ? "Testing…" : "Run speed test") { test.start() }
+                    .buttonStyle(.glass)
                     .controlSize(.small)
                     .disabled(test.isRunning)
                 if test.isRunning { ProgressView().controlSize(.small) }
@@ -450,8 +452,8 @@ struct PressurePill: View {
         Text("Pressure: \(pressure.label)")
             .font(.caption.bold())
             .padding(.horizontal, 8).padding(.vertical, 2)
-            .background(color.opacity(0.2), in: Capsule())
             .foregroundStyle(color)
+            .glassEffect(.regular.tint(color.opacity(0.25)), in: .capsule)
     }
 }
 
@@ -492,6 +494,7 @@ struct ProcessRow: View {
             Text(showMemory ? formatBytes(group.memBytes) : "\(Int(group.cpuPercent.rounded()))%")
                 .font(.body.monospacedDigit().bold())
             Button("Quit") { QuitActions.confirmAndQuit(group) }
+                .buttonStyle(.glass)
                 .controlSize(.small)
                 .disabled(!QuitActions.canQuit(group))
         }

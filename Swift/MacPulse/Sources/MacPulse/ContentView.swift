@@ -37,6 +37,14 @@ struct ContentView: View {
     @AppStorage("expanded.battery") private var batteryOpen = false
 
     private var content: some View {
+        // One container for every glass card: they render together, and the 4 pt blend distance is
+        // smaller than the 8 pt gap, so neighbouring cards never melt into each other.
+        GlassEffectContainer(spacing: 4) { cards }
+            .padding(14)
+            .frame(width: 360)
+    }
+
+    private var cards: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
             if let s = monitor.snapshot {
@@ -60,8 +68,6 @@ struct ContentView: View {
             }
             footer
         }
-        .padding(14)
-        .frame(width: 360)
     }
 
     // MARK: Header / footer
@@ -238,8 +244,8 @@ struct ContentView: View {
                 ProcessRow(group: group, showMemory: monitor.sortByMemory)
             }
         }
-        .padding(10)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 12).padding(.vertical, 11)
+        .glassEffect(.regular, in: .rect(cornerRadius: 16))
     }
 
     /// Bars turn orange from 70% and red from 85%; below that they keep their own color.
@@ -304,9 +310,9 @@ struct CollapsibleCard<Summary: View, Details: View>: View {
                 details
             }
         }
-        .padding(10)
+        .padding(.horizontal, 12).padding(.vertical, 11)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .glassEffect(.regular, in: .rect(cornerRadius: 16))
     }
 
     private var header: some View {

@@ -35,6 +35,8 @@ struct ContentView: View {
 
     @AppStorage("expanded.storage") private var storageOpen = false
     @AppStorage("expanded.battery") private var batteryOpen = false
+    /// Lets the Storage and Battery glass morph smoothly when they switch between side by side and stacked.
+    @Namespace private var glassSpace
 
     private var content: some View {
         // One container for every glass card: they render together, and the 4 pt blend distance is
@@ -58,8 +60,8 @@ struct ContentView: View {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                     : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
                 pair {
-                    storageCard(s)
-                    batteryCard(s)
+                    storageCard(s).glassEffectID("storage", in: glassSpace)
+                    batteryCard(s).glassEffectID("battery", in: glassSpace)
                 }
                 topAppsCard
             } else {
@@ -298,7 +300,7 @@ struct CollapsibleCard<Summary: View, Details: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button {
-                withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() }
+                withAnimation(.spring(duration: 0.4, bounce: 0.2)) { expanded.toggle() }
             } label: {
                 header
             }
@@ -313,7 +315,7 @@ struct CollapsibleCard<Summary: View, Details: View>: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 11)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
     }
 
     private var header: some View {

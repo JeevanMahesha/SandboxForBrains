@@ -23,7 +23,8 @@ difficulty or priority order (see "Suggested order" at the bottom).
 
 - [x] **Keyboard-only pagination.** Every existing test drives the UI with `.click()`. Nothing
       would have caught (or will catch a regression of) the pagination keyboard-accessibility
-      fix from this session (`hlm-pagination-link.ts`).
+      fix from this session (`hlm-pagination-link.ts`). _Superseded: the pager is gone; the "Show
+      more" keyboard test in `show-more.spec.ts` covers the list now._
 - [x] **Logout round-trip.** `auth.spec.ts` tests anonymous redirect and login, but never
       clicks Log Out and asserts it signs out. The Log Out control just moved to a new account
       menu with no coverage at all.

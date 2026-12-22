@@ -85,12 +85,14 @@
       </div>
     } @else if (isView()) {
       <div class="flex flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4">
-        <!-- Quick actions -->
+        <!-- One-click contact, first thing under the name (decision 10) -->
         <div class="grid grid-cols-2 gap-2.5">
           <a
             hlmBtn
-            variant="outline"
+            size="lg"
+            class="max-md:h-11"
             [href]="profileDetailForm.mobileNumber().value() | mobileUrl: 'tel'"
+            (click)="recordContact()"
           >
             <ng-icon hlm name="lucidePhone" size="sm" />
             Call
@@ -98,61 +100,33 @@
           <a
             hlmBtn
             variant="outline"
+            size="lg"
             target="_blank"
             rel="noopener noreferrer"
-            class="text-success"
+            class="text-success hover:text-success max-md:h-11"
             [href]="profileDetailForm.mobileNumber().value() | mobileUrl: 'whatsapp'"
+            (click)="recordContact()"
           >
             <ng-icon hlm name="lucideMessageCircle" size="sm" />
             WhatsApp
           </a>
+          <app-copy-button
+            size="lg"
+            what="ID"
+            [value]="profileDetailForm.matrimonyId().value()"
+            [profileName]="profileDetailForm.name().value()"
+          />
+          <app-copy-button
+            size="lg"
+            what="Number"
+            [value]="profileDetailForm.mobileNumber().value()"
+            [text]="profileDetailForm.mobileNumber().value() | displayMobile"
+            [profileName]="profileDetailForm.name().value()"
+          />
         </div>
 
-        <!-- Contact -->
-        <section class="glass flex flex-col gap-3 rounded-2xl p-4">
-          <h4 class="section-label">Contact</h4>
-          <dl class="grid grid-cols-2 gap-x-3 gap-y-3 text-sm">
-            <div class="min-w-0">
-              <dt class="text-xs text-muted-foreground">Mobile Number</dt>
-              <dd class="flex items-center gap-1 font-medium">
-                {{ profileDetailForm.mobileNumber().value() }}
-                <button
-                  type="button"
-                  hlmBtn
-                  variant="ghost"
-                  size="icon-sm"
-                  class="relative after:absolute after:-inset-2 after:content-['']"
-                  aria-label="Copy mobile number"
-                  (click)="
-                    copyToClipboard(profileDetailForm.mobileNumber().value(), 'Mobile Number')
-                  "
-                >
-                  <ng-icon hlm name="lucideCopy" size="sm" />
-                </button>
-              </dd>
-            </div>
-            <div class="min-w-0">
-              <dt class="text-xs text-muted-foreground">Matrimony ID</dt>
-              <dd class="flex items-center gap-1 font-medium">
-                {{ profileDetailForm.matrimonyId().value() }}
-                <button
-                  type="button"
-                  hlmBtn
-                  variant="ghost"
-                  size="icon-sm"
-                  class="relative after:absolute after:-inset-2 after:content-['']"
-                  aria-label="Copy matrimony ID"
-                  (click)="copyToClipboard(profileDetailForm.matrimonyId().value(), 'Matrimony ID')"
-                >
-                  <ng-icon hlm name="lucideCopy" size="sm" />
-                </button>
-              </dd>
-            </div>
-          </dl>
-        </section>
-
         <!-- Horoscope -->
-        <section class="glass flex flex-col gap-3 rounded-2xl p-4">
+        <section class="surface flex flex-col gap-3 rounded-2xl p-4">
           <h4 class="section-label">Horoscope</h4>
           <div class="flex items-center gap-4">
             <app-score-ring [score]="profileDetailForm.starMatchScore().value()" [size]="56" />
@@ -179,7 +153,7 @@
         </section>
 
         <!-- Location -->
-        <section class="glass flex flex-col gap-3 rounded-2xl p-4">
+        <section class="surface flex flex-col gap-3 rounded-2xl p-4">
           <h4 class="section-label">Location</h4>
           <dl class="grid grid-cols-2 gap-x-3 gap-y-3 text-sm">
             <div class="col-span-2">

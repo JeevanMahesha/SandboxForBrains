@@ -6,6 +6,7 @@ import {
   openNewProfileWizard,
   pickOption,
   profileRows,
+  selectStatusFilter,
   test,
   wizardContinue,
 } from './support/fixtures';
@@ -14,9 +15,8 @@ import {
 // and a phone viewport. Only serious and critical violations fail the test; the "minor" and
 // "moderate" ones axe reports are noise for a suite that already has targeted a11y specs.
 //
-// axe cannot compute text contrast over translucent glass or the aurora backdrop (it reports
-// those nodes as "incomplete", never as violations), so contrast stays covered by
-// a11y-contrast.spec.ts, ui-status-badges.spec.ts and ui-zodiac-contrast.spec.ts.
+// Surfaces are solid (Midnight · Pro), so axe checks text contrast too; the targeted contrast
+// specs (a11y-contrast, ui-status-badges, ui-zodiac-contrast) cover icons and translucent tokens.
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
@@ -69,6 +69,8 @@ for (const theme of ['light', 'dark'] as const) {
           makeProfile(1, { name: 'Axe Rejected', profileStatusId: 'REJECTED' }),
         ]);
         await loginAsAdmin();
+        // The default Active filter hides the Rejected profile; "All" shows both.
+        await selectStatusFilter(page, 'All');
         await expect(profileRows(page)).toHaveCount(2);
         await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^(?!.*dark)/);
         // Fades and slide-ins would be scanned half-way; the scan wants the settled state.
@@ -91,13 +93,7 @@ for (const theme of ['light', 'dark'] as const) {
 
       test('the edit drawer (details and notes)', async ({ page }) => {
         const card = profileRows(page).first();
-        if (viewportName === 'phone') {
-          // On a phone Edit lives in the card's kebab menu.
-          await card.getByRole('button', { name: 'More actions' }).click();
-          await page.getByRole('menuitem', { name: 'Edit' }).click();
-        } else {
-          await card.getByRole('button', { name: /^Edit/ }).click();
-        }
+        await card.getByRole('button', { name: /^Edit/ }).click();
         const dialog = page.getByRole('dialog');
         await expect(dialog.getByRole('heading', { name: 'Edit Profile' })).toBeVisible();
         expect(await seriousViolations(page), 'details tab').toEqual([]);

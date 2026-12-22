@@ -245,10 +245,14 @@ export async function seedProfiles(profiles: SeedProfile[]): Promise<void> {
       update: {
         name: `${documentsPath}/${randomUUID().replaceAll('-', '').slice(0, 20)}`,
         fields: Object.fromEntries(
-          Object.entries(profile).map(([key, value]) => [
-            key,
-            toFirestoreValue(value as SeedValue),
-          ]),
+          // The two server-maintained fields, as the app writes them, unless a test sets them.
+          Object.entries({
+            nameLower: profile.name.toLowerCase(),
+            lastContactedAt: profile.updatedAt,
+            ...profile,
+          })
+            .filter(([, value]) => value !== undefined)
+            .map(([key, value]) => [key, toFirestoreValue(value as SeedValue)]),
         ),
       },
     }));

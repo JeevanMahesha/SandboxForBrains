@@ -52,13 +52,6 @@ export class ThemeService {
     this.preference.set(preference);
   }
 
-  /** Cycle through system → light → dark → system. */
-  cyclePreference(): void {
-    const order: ThemePreference[] = ['system', 'light', 'dark'];
-    const next = order[(order.indexOf(this.preference()) + 1) % order.length] ?? 'system';
-    this.preference.set(next);
-  }
-
   private readStoredPreference(): ThemePreference {
     const stored = localStorage.getItem(STORAGE_KEY);
     return stored === 'light' || stored === 'dark' ? stored : 'system';

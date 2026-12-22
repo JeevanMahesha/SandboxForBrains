@@ -4,8 +4,9 @@ import {
   expect,
   expectToolbarControlsUnclipped,
   openNewProfileWizard,
-  sheetStatusButton,
-  statusFilter,
+  selectStatusFilter,
+  statusChip,
+  statusChips,
   test,
 } from './support/fixtures';
 
@@ -30,17 +31,16 @@ test.describe('mobile view', () => {
     await expect(page.getByTestId('profile-card')).toHaveCount(1);
     await expect(page.locator('app-profiles-list-desktop-view')).toHaveCount(0);
 
-    // Tapping the card itself opens the read-only drawer.
-    await card.click();
+    // Tapping the card itself, away from its controls, opens the read-only drawer.
+    await card.click({ position: { x: 8, y: 8 } });
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: 'View Profile' })).toBeVisible();
     // The sheet has both a footer "Close" button and an icon-only close control sharing the
     // same accessible name — scope to the footer one to avoid a strict-mode violation.
     await dialog.getByRole('button', { name: 'Close' }).first().click();
 
-    // The card's own kebab menu opens Edit without also triggering the card's click handler.
-    await card.getByRole('button', { name: 'More actions' }).click();
-    await page.getByRole('menuitem', { name: 'Edit' }).click();
+    // The card's own Edit button opens Edit (not View) without the card's tap-to-view also firing.
+    await card.getByRole('button', { name: 'Edit Mobile Card Profile', exact: true }).click();
     await expect(dialog.getByRole('heading', { name: 'Edit Profile' })).toBeVisible();
   });
 
@@ -53,7 +53,7 @@ test.describe('mobile view', () => {
     await expect(page.getByTestId('profile-card')).toHaveCount(1);
 
     // On mobile the search box sits on the toolbar itself, no need to open the sheet first.
-    const search = page.getByPlaceholder('Search by full ID or phone');
+    const search = page.getByPlaceholder('Search name, full ID or phone');
     await search.click();
     await search.pressSequentially('+91 99999 99999');
     await expect(page.getByText('No profiles found.')).toBeVisible();
@@ -77,12 +77,13 @@ test.describe('mobile view', () => {
     expect(box.x + box.width).toBeGreaterThan(viewport.width - 32);
     expect(box.y + box.height).toBeGreaterThan(viewport.height - 32);
 
-    // Scrolled to the bottom, the pager must be fully visible above the floating button.
+    // Scrolled to the bottom, the profile count under the list must be fully visible above the
+    // floating button.
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    const pager = page.locator('nav[aria-label="pagination"]');
-    await expect(pager).toBeVisible();
-    const pagerBox = (await pager.boundingBox())!;
-    expect(pagerBox.y + pagerBox.height).toBeLessThanOrEqual(box.y);
+    const total = page.getByTestId('profiles-total');
+    await expect(total).toBeVisible();
+    const totalBox = (await total.boundingBox())!;
+    expect(totalBox.y + totalBox.height).toBeLessThanOrEqual(box.y);
 
     await openNewProfileWizard(page);
   });
@@ -90,7 +91,7 @@ test.describe('mobile view', () => {
   test('other toolbar tap targets are at least 44px tall', async ({ page, loginAsAdmin }) => {
     await seedProfiles([makeProfile(0)]);
     await loginAsAdmin();
-    for (const name of ['Filters', /^Theme/, 'Account menu']) {
+    for (const name of ['Filters', 'Zodiac signs', 'Star match', 'Account menu']) {
       const box = (await page.locator('app-toolbar').getByRole('button', { name }).boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(44);
     }
@@ -101,12 +102,17 @@ for (const width of [768, 820, 1024, 1280]) {
   test.describe(`toolbar at ${width}px`, () => {
     test.use({ viewport: { width, height: 900 } });
 
-    test('no control is clipped and the status select is named', async ({ page, loginAsAdmin }) => {
+    test('no control is clipped and the status chip row is a named group', async ({
+      page,
+      loginAsAdmin,
+    }) => {
       await seedProfiles([makeProfile(0)]);
       await loginAsAdmin();
       await expect(page.getByTestId('profile-card')).toHaveCount(1);
 
-      await expect(statusFilter(page)).toHaveText('All statuses');
+      await expect(statusChips(page)).toBeVisible();
+      await expect(statusChip(page, 'Active')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('combobox', { name: 'Sort order' })).toBeVisible();
       await expectToolbarControlsUnclipped(page);
       expect(
         await page.evaluate(
@@ -118,27 +124,84 @@ for (const width of [768, 820, 1024, 1280]) {
   });
 }
 
-test.describe('phone Filters sheet status buttons', () => {
-  test('keep wrapped aria-pressed buttons and filter the list', async ({ page, loginAsAdmin }) => {
+test.describe('phone status chip row', () => {
+  test('is a named group of aria-pressed chips on the toolbar, Active by default, and filters the list', async ({
+    page,
+    loginAsAdmin,
+  }) => {
     await seedProfiles([
       makeProfile(0, { name: 'Acc One', profileStatusId: 'ACCEPTED' }),
       makeProfile(1, { name: 'New One', profileStatusId: 'NEW' }),
     ]);
     await loginAsAdmin();
-    await expect(page.getByTestId('profile-card')).toHaveCount(2);
-
-    await page.getByRole('button', { name: 'Filters' }).click();
-    await sheetStatusButton(page, 'Accepted').click();
-    await expect(sheetStatusButton(page, 'Accepted')).toHaveAttribute('aria-pressed', 'true');
-    await expect(sheetStatusButton(page, 'All')).toHaveAttribute('aria-pressed', 'false');
+    // Active (the default) hides the Accepted profile.
     await expect(page.getByTestId('profile-card')).toHaveCount(1);
+    await expect(page.getByTestId('profile-card').first()).toContainText('New One');
+
+    // The chips are on the toolbar itself: no need to open the Filters sheet.
+    await expect(statusChips(page)).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Filters' })).toHaveCount(0);
+    await expect(statusChip(page, 'Active')).toHaveAttribute('aria-pressed', 'true');
+    await expect(statusChip(page, 'All')).toHaveAttribute('aria-pressed', 'false');
+
+    await selectStatusFilter(page, 'Accepted');
+    await expect(statusChip(page, 'Active')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('profile-card')).toHaveCount(1);
+    await expect(page.getByTestId('profile-card').first()).toContainText('Acc One');
+
+    await selectStatusFilter(page, 'All');
+    await expect(page.getByTestId('profile-card')).toHaveCount(2);
+  });
+
+  test('scrolls sideways inside itself without widening the page or clipping other controls', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    await seedProfiles([makeProfile(0)]);
+    await loginAsAdmin();
+    await expect(page.getByTestId('profile-card')).toHaveCount(1);
+
+    const metrics = await statusChips(page).evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      overflowX: getComputedStyle(el).overflowX,
+      flexWrap: getComputedStyle(el).flexWrap,
+      pageScrolls: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    }));
+    // Eleven chips do not fit in 390px: the row scrolls (no wrap) and the page does not.
+    expect(metrics.flexWrap).toBe('nowrap');
+    expect(metrics.overflowX).toBe('auto');
+    expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
+    expect(metrics.pageScrolls, 'no horizontal page scroll').toBe(false);
+
+    // Every toolbar control other than the chips stays inside the viewport.
+    const clipped = await page.evaluate(() => {
+      const width = document.documentElement.clientWidth;
+      return Array.from(
+        document.querySelectorAll(
+          'app-toolbar button:not([role="group"] button), app-toolbar input',
+        ),
+      )
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && (r.left < -0.5 || r.right > width + 0.5);
+        })
+        .map((el) => el.getAttribute('aria-label') ?? el.textContent?.trim());
+    });
+    expect(clipped, 'toolbar controls clipped by the viewport').toEqual([]);
+
+    // A chip past the right edge can be reached and picked by scrolling the row.
+    const rejected = statusChip(page, 'Rejected');
+    await rejected.scrollIntoViewIfNeeded();
+    await rejected.click();
+    await expect(rejected).toHaveAttribute('aria-pressed', 'true');
   });
 });
 
 test.describe('mobile tap targets', () => {
   /**
-   * The tappable size of a control: its own box, or the box of an invisible `::after` hit area
-   * when it enlarges one (the matrimony-ID and drawer copy buttons keep their small look).
+   * The tappable size of a control: its own box, or the box of an absolutely positioned `::after`
+   * hit area when it enlarges one.
    */
   const tapSize = (control: Locator) =>
     control.evaluate((element) => {
@@ -152,7 +215,7 @@ test.describe('mobile tap targets', () => {
       };
     });
 
-  test('card and drawer copy/call/WhatsApp controls are at least 44x44 to tap', async ({
+  test('card and drawer copy/call/WhatsApp/move controls are big enough to tap (44px)', async ({
     page,
     loginAsAdmin,
   }) => {
@@ -161,31 +224,41 @@ test.describe('mobile tap targets', () => {
     const card = page.getByTestId('profile-card').first();
     await expect(card).toBeVisible();
 
-    const cardControls = [
-      card.getByRole('button', { name: 'Copy matrimony ID' }),
-      card.getByRole('button', { name: 'Copy mobile number' }),
-      card.getByRole('link', { name: 'Call' }),
-      card.getByRole('link', { name: 'WhatsApp' }),
+    const who = 'Tap Target Profile';
+    // Icon controls are 44px squares; the full-width `lg` buttons are raised to 44px below `md`
+    // (`max-md:h-11`) and are far wider than that.
+    const ICON = 44;
+    const LG = 44;
+    const cardControls: [Locator, number][] = [
+      [card.getByRole('link', { name: `Call ${who}` }), ICON],
+      [card.getByRole('link', { name: `WhatsApp ${who}` }), ICON],
+      [card.getByRole('button', { name: `Delete ${who}`, exact: true }), ICON],
+      [card.getByRole('button', { name: `Copy ID of ${who}, M1000` }), LG],
+      [card.getByRole('button', { name: `Copy number of ${who}, 98765 43200` }), LG],
+      [card.getByRole('button', { name: `View ${who}`, exact: true }), LG],
+      [card.getByRole('button', { name: `Edit ${who}`, exact: true }), LG],
     ];
-    for (const control of cardControls) {
+    for (const [control, min] of cardControls) {
       const size = await tapSize(control);
-      expect(
-        size.width,
-        (await control.getAttribute('aria-label')) ?? undefined,
-      ).toBeGreaterThanOrEqual(44);
-      expect(
-        size.height,
-        (await control.getAttribute('aria-label')) ?? undefined,
-      ).toBeGreaterThanOrEqual(44);
+      const label = `card: ${(await control.getAttribute('aria-label')) ?? (await control.textContent())}`;
+      expect(size.width, label).toBeGreaterThanOrEqual(min);
+      expect(size.height, label).toBeGreaterThanOrEqual(min);
     }
 
-    await card.click();
+    await card.getByRole('button', { name: `View ${who}`, exact: true }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: 'View Profile' })).toBeVisible();
-    for (const name of ['Copy mobile number', 'Copy matrimony ID']) {
-      const size = await tapSize(dialog.getByRole('button', { name }));
-      expect(size.width, name).toBeGreaterThanOrEqual(44);
-      expect(size.height, name).toBeGreaterThanOrEqual(44);
+    const drawerControls = [
+      dialog.getByRole('link', { name: 'Call', exact: true }),
+      dialog.getByRole('link', { name: 'WhatsApp', exact: true }),
+      dialog.getByRole('button', { name: `Copy ID of ${who}, M1000` }),
+      dialog.getByRole('button', { name: `Copy number of ${who}, 98765 43200` }),
+    ];
+    for (const control of drawerControls) {
+      const size = await tapSize(control);
+      const label = `drawer: ${(await control.getAttribute('aria-label')) ?? (await control.textContent())}`;
+      expect(size.width, label).toBeGreaterThanOrEqual(LG);
+      expect(size.height, label).toBeGreaterThanOrEqual(LG);
     }
   });
 });
@@ -216,11 +289,12 @@ test.describe('phone card keyboard and semantics', () => {
 
     // Dispatched keydowns (not real key presses) so the WhatsApp link does not open a new tab.
     const controls: [string, Locator][] = [
-      ['Copy matrimony ID', card.getByRole('button', { name: 'Copy matrimony ID' })],
-      ['Copy mobile number', card.getByRole('button', { name: 'Copy mobile number' })],
-      ['Call', card.getByRole('link', { name: 'Call' })],
-      ['WhatsApp', card.getByRole('link', { name: 'WhatsApp' })],
-      ['More actions', card.getByRole('button', { name: 'More actions' })],
+      ['Copy ID', card.getByRole('button', { name: /^Copy ID of/ })],
+      ['Copy number', card.getByRole('button', { name: /^Copy number of/ })],
+      ['Call', card.getByRole('link', { name: /^Call / })],
+      ['WhatsApp', card.getByRole('link', { name: /^WhatsApp / })],
+      ['Edit', card.getByRole('button', { name: /^Edit / })],
+      ['Delete', card.getByRole('button', { name: /^Delete / })],
     ];
     for (const [name, control] of controls) {
       await control.dispatchEvent('keydown', { key: 'Enter' });
@@ -261,7 +335,7 @@ test.describe('phone card keyboard and semantics', () => {
 });
 
 test.describe('phone filters toolbar', () => {
-  const search = (page: Page) => page.getByPlaceholder('Search by full ID or phone');
+  const search = (page: Page) => page.getByPlaceholder('Search name, full ID or phone');
   const filtersButton = (page: Page) =>
     page.locator('app-toolbar').getByRole('button', { name: /^Filters/ });
   const sheet = (page: Page) => page.getByRole('dialog', { name: 'Filters' });
@@ -285,6 +359,9 @@ test.describe('phone filters toolbar', () => {
     loginAsAdmin,
   }) => {
     await loginAsAdmin();
+    // Active (the default) hides the two Accepted profiles; "All" brings them back.
+    await expect(cards(page)).toHaveCount(1);
+    await selectStatusFilter(page, 'All');
     await expect(cards(page)).toHaveCount(3);
 
     await expect(search(page)).toBeVisible();
@@ -295,54 +372,59 @@ test.describe('phone filters toolbar', () => {
     await expect(cards(page).first()).toContainText('Acc Eight');
   });
 
-  test('the Filters button counts active filters and hides the count at zero', async ({
+  test('the Filters button counts the star-match filter only and hides the count at zero', async ({
     page,
     loginAsAdmin,
   }) => {
     await loginAsAdmin();
+    await expect(cards(page)).toHaveCount(1);
+    await expect(filtersButton(page)).toHaveAccessibleName('Filters');
+
+    // The status chip lives on the toolbar and never counts toward the badge.
+    await selectStatusFilter(page, 'All');
     await expect(cards(page)).toHaveCount(3);
     await expect(filtersButton(page)).toHaveAccessibleName('Filters');
 
     await filtersButton(page).click();
-    await sheetStatusButton(page, 'Accepted').click();
     await pickScore(page, '6');
-    await expect(cards(page)).toHaveCount(1);
+    await expect(cards(page)).toHaveCount(2);
     await sheet(page)
       .getByRole('button', { name: /^Show \d+ profile/ })
       .click();
     await expect(sheet(page)).toHaveCount(0);
-    await expect(filtersButton(page)).toHaveAccessibleName('Filters, 2 active');
+    await expect(filtersButton(page)).toHaveAccessibleName('Filters, 1 active');
 
-    await page.getByRole('button', { name: 'Remove filter Accepted' }).click();
     await page.getByRole('button', { name: 'Remove filter Score 6' }).click();
     await expect(filtersButton(page)).toHaveAccessibleName('Filters');
   });
 
-  test('active filters show as chips; removing one clears only that filter', async ({
+  test('the star-match filter shows as a removable chip; the status chip stays on the row', async ({
     page,
     loginAsAdmin,
   }) => {
     await loginAsAdmin();
-    await expect(cards(page)).toHaveCount(3);
+    await expect(cards(page)).toHaveCount(1);
     await expect(page.getByRole('button', { name: /^Remove filter/ })).toHaveCount(0);
 
+    await selectStatusFilter(page, 'Accepted');
+    await expect(cards(page)).toHaveCount(2);
     await filtersButton(page).click();
-    await sheetStatusButton(page, 'Accepted').click();
     await pickScore(page, '6');
     await sheet(page)
       .getByRole('button', { name: /^Show \d+ profile/ })
       .click();
 
-    await expect(page.getByRole('button', { name: 'Remove filter Accepted' })).toBeVisible();
+    // Only the score is a sheet filter: no "Accepted" removable chip.
     await expect(page.getByRole('button', { name: 'Remove filter Score 6' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Remove filter/ })).toHaveCount(1);
     await expect(cards(page)).toHaveCount(1);
 
-    // Removing the status chip keeps the score filter: Acc Six and New Six both score 6.
-    await page.getByRole('button', { name: 'Remove filter Accepted' }).click();
-    await expect(page.getByRole('button', { name: 'Remove filter Accepted' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Remove filter Score 6' })).toBeVisible();
+    // Removing the score chip keeps the status chip: both Accepted profiles show again.
+    await page.getByRole('button', { name: 'Remove filter Score 6' }).click();
+    await expect(page.getByRole('button', { name: /^Remove filter/ })).toHaveCount(0);
+    await expect(statusChip(page, 'Accepted')).toHaveAttribute('aria-pressed', 'true');
     await expect(cards(page)).toHaveCount(2);
-    await expect(filtersButton(page)).toHaveAccessibleName('Filters, 1 active');
+    await expect(filtersButton(page)).toHaveAccessibleName('Filters');
   });
 
   test('"Show N profiles" follows the live total and closes the sheet', async ({
@@ -350,13 +432,14 @@ test.describe('phone filters toolbar', () => {
     loginAsAdmin,
   }) => {
     await loginAsAdmin();
+    await selectStatusFilter(page, 'All');
     await expect(cards(page)).toHaveCount(3);
 
     await filtersButton(page).click();
     await expect(sheet(page).getByRole('button', { name: 'Show 3 profiles' })).toBeVisible();
-    await sheetStatusButton(page, 'Accepted').click();
-    await expect(sheet(page).getByRole('button', { name: 'Show 2 profiles' })).toBeVisible();
     await pickScore(page, '6');
+    await expect(sheet(page).getByRole('button', { name: 'Show 2 profiles' })).toBeVisible();
+    await pickScore(page, '8');
     const show = sheet(page).getByRole('button', { name: 'Show 1 profile' });
     await expect(show).toBeVisible();
 
@@ -365,22 +448,21 @@ test.describe('phone filters toolbar', () => {
     await expect(cards(page)).toHaveCount(1);
   });
 
-  test('Clear resets the sheet filters but keeps the typed search', async ({
+  test('Clear resets the sheet filters but keeps the typed search and the status chip', async ({
     page,
     loginAsAdmin,
   }) => {
     await loginAsAdmin();
+    await selectStatusFilter(page, 'All');
     await expect(cards(page)).toHaveCount(3);
     await search(page).fill('M1000');
     await search(page).press('Enter');
     await expect(cards(page)).toHaveCount(1);
 
     await filtersButton(page).click();
-    await sheetStatusButton(page, 'Accepted').click();
     await pickScore(page, '6');
     await sheet(page).getByRole('button', { name: 'Clear' }).click();
 
-    await expect(sheetStatusButton(page, 'All')).toHaveAttribute('aria-pressed', 'true');
     await expect(sheet(page).getByRole('combobox', { name: 'Star match score' })).toHaveText(
       'Star match score',
     );
@@ -388,6 +470,7 @@ test.describe('phone filters toolbar', () => {
       .getByRole('button', { name: /^Show \d+ profile/ })
       .click();
     await expect(page.getByRole('button', { name: /^Remove filter/ })).toHaveCount(0);
+    await expect(statusChip(page, 'All')).toHaveAttribute('aria-pressed', 'true');
     await expect(search(page)).toHaveValue('M1000');
     await expect(cards(page)).toHaveCount(1);
   });

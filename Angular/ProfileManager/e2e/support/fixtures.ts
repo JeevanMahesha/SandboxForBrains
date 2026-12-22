@@ -108,28 +108,34 @@ export async function openProfileDrawer(page: Page, action: 'View' | 'Edit'): Pr
   await profileRows(page).first().getByRole('button', { name: action }).click();
 }
 
-/** The "N profile(s) count next to the pager." footer cell. */
+/** The "N profile(s)" total under the list (inside "Showing X of N profiles" when more exist). */
 export function profilesTotal(page: Page) {
   return page.getByTestId('profiles-total');
 }
 
-/** The desktop/tablet toolbar's status filter select trigger (named "Profile status"). */
-export function statusFilter(page: Page) {
-  return page.getByRole('combobox', { name: 'Profile status' });
+/** The "Show N more" button under the list (only there while more rows exist). */
+export function showMoreButton(page: Page) {
+  return page.getByRole('button', { name: /^Show \d+ more$/ });
 }
 
-/** Picks a status ("All statuses" clears it) in the desktop/tablet toolbar's status select. */
+/**
+ * The status chip row ("Profile status" group: Active, All, then every status), shown on every
+ * screen size. Each chip's name is its label followed by its count once the counts have loaded.
+ */
+export function statusChips(page: Page) {
+  return page.getByRole('group', { name: 'Profile status' });
+}
+
+/** One chip of the status row by its label ("Active", "All", "Contacted", ...), count ignored. */
+export function statusChip(page: Page, label: string) {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return statusChips(page).getByRole('button', { name: new RegExp(`^${escaped}( \\d+)?$`) });
+}
+
+/** Picks a status chip; "All" shows every profile, "Active" (the default) all but the finished. */
 export async function selectStatusFilter(page: Page, label: string): Promise<void> {
-  await statusFilter(page).click();
-  await page.getByRole('option', { name: label, exact: true }).click();
-}
-
-/** A status button in the phone Filters sheet (single-select, `aria-pressed` marks the active one). */
-export function sheetStatusButton(page: Page, label: string) {
-  return page
-    .getByRole('dialog', { name: 'Filters' })
-    .getByRole('group', { name: 'Profile status' })
-    .getByRole('button', { name: label, exact: true });
+  await statusChip(page, label).click();
+  await expect(statusChip(page, label)).toHaveAttribute('aria-pressed', 'true');
 }
 
 /** Opens the create wizard from the list toolbar (step 1 of 3). */
@@ -194,6 +200,8 @@ export async function expectToolbarControlsUnclipped(page: Page): Promise<void> 
     document
       .querySelectorAll('app-toolbar button, app-toolbar [role="combobox"], app-toolbar input')
       .forEach((el) => {
+        // The status chip row scrolls sideways on phones by design; its chips may sit past the edge.
+        if (el.closest('[role="group"][aria-label="Profile status"]')) return;
         const r = el.getBoundingClientRect();
         if (r.width === 0 || r.height === 0) return;
         if (r.left < -0.5 || r.right > width + 0.5) {

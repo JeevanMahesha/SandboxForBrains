@@ -89,7 +89,7 @@ test.describe('card grid layout', () => {
     });
   }
 
-  test('cards without a star score show an empty placeholder ring of the same size', async ({
+  test('cards without a star score show a placeholder score badge of the same height', async ({
     page,
     loginAsAdmin,
   }) => {
@@ -100,16 +100,14 @@ test.describe('card grid layout', () => {
     const placeholders = page.getByRole('img', { name: 'Star match score not specified' });
     await expect(placeholders).toHaveCount(UNSCORED.size);
 
-    const sizes = await profileRows(page).evaluateAll((cards) =>
+    // One badge per card, scored ("8/10") or not ("–"), all the same height.
+    const heights = await profileRows(page).evaluateAll((cards) =>
       cards.map((card) => {
-        const ring =
-          card.querySelector('app-score-ring [role="img"]') ??
-          card.querySelector('app-score-ring > span');
-        const r = ring?.getBoundingClientRect();
-        return r ? Math.round(r.width) : 0;
+        const badges = card.querySelectorAll('app-score-badge > [role="img"]');
+        return badges.length === 1 ? Math.round(badges[0].getBoundingClientRect().height) : -1;
       }),
     );
-    // Scored (ring) and unscored (placeholder) cards use the same 44px footprint.
-    for (const size of sizes) expect(size).toBe(44);
+    expect(new Set(heights).size, `badge heights ${heights}`).toBe(1);
+    expect(heights[0]).toBeGreaterThan(0);
   });
 });

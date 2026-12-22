@@ -40,7 +40,7 @@
     </div>
 
     <div
-      class="glass flex items-center gap-3 rounded-2xl px-3 py-2.5"
+      class="surface flex items-center gap-3 rounded-2xl px-3 py-2.5"
       role="region"
       aria-label="Live preview"
     >
@@ -72,7 +72,7 @@
               type="button"
               [class]="`focus-visible:ring-ring/50 flex w-full items-center gap-3 rounded-2xl border p-3 text-start outline-none focus-visible:ring-[3px] ${
                 $index === stepIndex()
-                  ? 'glass border-border text-foreground'
+                  ? 'surface border-border text-foreground'
                   : 'text-muted-foreground hover:text-foreground border-transparent'
               }`"
               [attr.aria-current]="$index === stepIndex() ? 'step' : null"
@@ -85,7 +85,7 @@
                     ? 'bg-gradient-brand text-primary-foreground border-transparent'
                     : stepProgress()[$index]?.complete
                       ? 'border-transparent bg-success/20 text-success'
-                      : 'glass'
+                      : 'surface'
                 }`"
               >
                 @if (stepProgress()[$index]?.complete) {
@@ -213,7 +213,7 @@
 
     <!-- Desktop: live preview -->
     <aside
-      class="glass sticky top-6 hidden flex-col gap-4 self-start rounded-2xl p-5 lg:flex"
+      class="surface sticky top-6 hidden flex-col gap-4 self-start rounded-2xl p-5 lg:flex"
       aria-label="Live preview"
     >
       <p class="section-label">Live preview</p>
@@ -302,7 +302,7 @@
 <!-- eslint-disable-next-line @angular-eslint/template/no-inline-styles -->
 <div
   data-wizard-bar
-  class="glass-strong fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"
+  class="surface-strong fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"
   [style.bottom.px]="keyboardInset()"
 >
   <ng-container [ngTemplateOutlet]="actions" />

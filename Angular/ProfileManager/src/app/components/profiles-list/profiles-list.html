@@ -1,13 +1,12 @@
 <div class="layout-wrapper">
   <div class="layout-main-container">
     <main class="layout-main max-md:pb-24!">
-      <h1 class="sr-only">Profiles</h1>
       <div class="sr-only" role="status" aria-atomic="true">{{ resultAnnouncement() }}</div>
       <app-toolbar />
       @if (profiles.error()) {
         <div
           role="alert"
-          class="glass border-destructive/40 text-destructive mt-5 flex flex-col items-center gap-3 rounded-2xl p-6 text-center"
+          class="surface border-destructive/40 text-destructive mt-5 flex flex-col items-center gap-3 rounded-2xl p-6 text-center"
         >
           <p class="font-medium">Something went wrong while loading profiles.</p>
           <p class="text-muted-foreground max-w-xl text-xs break-words">{{ errorMessage() }}</p>
@@ -53,35 +52,48 @@
       </div>
 
       @if (!profiles.isLoading() && !profiles.error()) {
-        <hlm-numbered-pagination
-          class="glass mt-5 block rounded-2xl p-2"
-          pageSizeLabel="Profiles per page"
-          [totalItems]="profileService.totalCount()"
-          [pageSizes]="[12, 24, 48]"
-          [currentPage]="profileService.pageState().pageIndex + 1"
-          [itemsPerPage]="profileService.pageState().pageSize"
-          (currentPageChange)="onPageChange($event)"
-          (itemsPerPageChange)="onPageSizeChange($event)"
-        >
-          <span class="text-muted-foreground text-sm" data-testid="profiles-total">
-            <b class="text-foreground">{{ profileService.totalCount() }}</b>
-            {{ profileService.totalCount() === 1 ? 'profile' : 'profiles' }}</span
-          >
-        </hlm-numbered-pagination>
+        <!-- "Show more" instead of pages: the next rows are added below (decision 7) -->
+        <div class="mt-5 flex flex-col items-center gap-2 text-sm">
+          <p class="text-muted-foreground">
+            @if (rows().length < profileService.totalCount()) {
+              Showing <b class="text-foreground tabular-nums">{{ rows().length }}</b> of
+            }
+            <span data-testid="profiles-total"
+              ><b class="text-foreground tabular-nums">{{ profileService.totalCount() }}</b>
+              {{ profileService.totalCount() === 1 ? 'profile' : 'profiles' }}</span
+            >
+          </p>
+          @if (profileService.hasMore()) {
+            <button
+              type="button"
+              hlmBtn
+              variant="outline"
+              class="w-64 max-md:h-11"
+              [disabled]="profileService.loadingMore()"
+              (click)="showMore()"
+            >
+              @if (profileService.loadingMore()) {
+                <hlm-spinner aria-hidden="true" class="text-base" />
+              }
+              Show {{ nextCount() }} more
+              <ng-icon hlm name="lucideChevronDown" size="sm" aria-hidden="true" />
+            </button>
+          }
+        </div>
       }
     </main>
   </div>
 </div>
 
 <ng-template #skeletonCard>
-  <div class="glass flex flex-col gap-4 rounded-2xl p-4">
+  <div class="surface flex flex-col gap-4 rounded-2xl p-4">
     <div class="flex items-center gap-3">
       <div hlmSkeleton class="size-11 rounded-lg"></div>
       <div class="flex flex-1 flex-col gap-2">
         <div hlmSkeleton class="h-4 w-3/4"></div>
         <div hlmSkeleton class="h-3 w-1/2"></div>
       </div>
-      <div hlmSkeleton class="size-11 rounded-full"></div>
+      <div hlmSkeleton class="h-5 w-24 self-start rounded-full"></div>
     </div>
     <div hlmSkeleton class="h-5 w-2/3"></div>
     <div hlmSkeleton class="h-8 w-full"></div>

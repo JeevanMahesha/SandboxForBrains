@@ -2,15 +2,15 @@ import { PROFILE_STATUS } from '../src/app/constant/common.const';
 import { makeProfile, seedProfiles } from './support/emulator';
 import {
   expect,
-  pickOption,
   profileRows,
   profilesTotal,
   selectStatusFilter,
-  statusFilter,
+  showMoreButton,
+  statusChip,
   test,
 } from './support/fixtures';
 
-test.describe('sort order, page size and clear filters', () => {
+test.describe('sort order, show more and clear filters', () => {
   test('toggles sort order and re-sorts the list', async ({ page, loginAsAdmin }) => {
     await seedProfiles([
       makeProfile(0, { name: 'Alice Oldest' }),
@@ -20,38 +20,57 @@ test.describe('sort order, page size and clear filters', () => {
     await loginAsAdmin();
 
     const rows = profileRows(page);
-    // Default order is "Newest First" (descending by createdAt).
+    const sortOrder = page.getByRole('combobox', { name: 'Sort order' });
+    // Default order is "Waiting longest": never contacted / contacted longest ago first. The seeds
+    // were all last contacted when they were created, so the lowest index waits longest.
     await expect(rows).toHaveCount(3);
+    await expect(sortOrder).toHaveText('Waiting longest');
+    await expect(rows.nth(0)).toContainText('Alice Oldest');
+    await expect(rows.nth(1)).toContainText('Bob Middle');
+    await expect(rows.nth(2)).toContainText('Carol Newest');
+
+    await sortOrder.click();
+    await page.getByRole('option', { name: 'Newest First', exact: true }).click();
+
+    await expect(sortOrder).toHaveText('Newest First');
     await expect(rows.nth(0)).toContainText('Carol Newest');
     await expect(rows.nth(1)).toContainText('Bob Middle');
     await expect(rows.nth(2)).toContainText('Alice Oldest');
 
-    await page.getByRole('combobox').filter({ hasText: 'Newest First' }).click();
+    await sortOrder.click();
     await page.getByRole('option', { name: 'Oldest First', exact: true }).click();
 
+    await expect(sortOrder).toHaveText('Oldest First');
     await expect(rows.nth(0)).toContainText('Alice Oldest');
     await expect(rows.nth(1)).toContainText('Bob Middle');
     await expect(rows.nth(2)).toContainText('Carol Newest');
   });
 
-  test('changing the page size shows more rows on one page', async ({ page, loginAsAdmin }) => {
+  test('"Show more" appends the next rows and the button goes away at the end', async ({
+    page,
+    loginAsAdmin,
+  }) => {
     await seedProfiles(Array.from({ length: 15 }, (_, index) => makeProfile(index)));
     await loginAsAdmin();
 
     await expect(profileRows(page)).toHaveCount(12);
     await expect(profilesTotal(page)).toHaveText(/^15 profiles$/);
+    await expect(page.getByText(/Showing 12 of/)).toBeVisible();
 
-    await pickOption(page, 'hlm-numbered-pagination', '24');
+    await expect(showMoreButton(page)).toHaveText('Show 3 more');
+    await showMoreButton(page).click();
 
     await expect(profileRows(page)).toHaveCount(15);
     await expect(profilesTotal(page)).toHaveText(/^15 profiles$/);
+    await expect(page.getByText(/Showing/)).toHaveCount(0);
+    await expect(showMoreButton(page)).toHaveCount(0);
   });
 
-  test('"Clear" resets an active filter back to showing everything', async ({
+  test('"Clear" resets an active filter back to the default (Active) view', async ({
     page,
     loginAsAdmin,
   }) => {
-    // 14 profiles: 8 NEW and 6 ACCEPTED (page size is 12).
+    // 14 profiles: 8 NEW and 6 ACCEPTED. The default "Active" filter shows only the 8 NEW.
     await seedProfiles(
       Array.from({ length: 14 }, (_, index) =>
         makeProfile(index, { profileStatusId: index < 8 ? 'NEW' : 'ACCEPTED' }),
@@ -60,21 +79,22 @@ test.describe('sort order, page size and clear filters', () => {
     await loginAsAdmin();
 
     const clearButton = page.getByRole('button', { name: 'Clear', exact: true });
-    await expect(profileRows(page)).toHaveCount(12);
+    await expect(profileRows(page)).toHaveCount(8);
+    await expect(statusChip(page, 'Active')).toHaveAttribute('aria-pressed', 'true');
     await expect(clearButton).toBeDisabled();
 
     await selectStatusFilter(page, PROFILE_STATUS.ACCEPTED);
-    await expect(statusFilter(page)).toHaveText(PROFILE_STATUS.ACCEPTED);
+    await expect(statusChip(page, PROFILE_STATUS.ACCEPTED)).toHaveAttribute('aria-pressed', 'true');
 
     await expect(profileRows(page)).toHaveCount(6);
     await expect(clearButton).toBeEnabled();
 
     await clearButton.click();
 
-    await expect(profileRows(page)).toHaveCount(12);
-    await expect(profilesTotal(page)).toHaveText(/^14 profiles$/);
+    await expect(profileRows(page)).toHaveCount(8);
+    await expect(profilesTotal(page)).toHaveText(/^8 profiles$/);
     await expect(clearButton).toBeDisabled();
-    await expect(statusFilter(page)).toHaveText('All statuses');
+    await expect(statusChip(page, 'Active')).toHaveAttribute('aria-pressed', 'true');
   });
 });
 
@@ -90,7 +110,8 @@ test.describe('combined filters', () => {
       makeProfile(3, { name: 'Accepted Eight', profileStatusId: 'ACCEPTED', starMatchScore: 8 }),
     ]);
     await loginAsAdmin();
-    await expect(profileRows(page)).toHaveCount(4);
+    // Default "Active" hides the two Accepted profiles.
+    await expect(profileRows(page)).toHaveCount(2);
 
     await selectStatusFilter(page, PROFILE_STATUS.ACCEPTED);
     await expect(profileRows(page)).toHaveCount(2);
@@ -108,7 +129,7 @@ test.describe('combined filters', () => {
     await starMatch.click();
     await page.getByRole('option', { name: 'Any score', exact: true }).click();
     await expect(profileRows(page)).toHaveCount(2);
-    await expect(statusFilter(page)).toHaveText(PROFILE_STATUS.ACCEPTED);
+    await expect(statusChip(page, PROFILE_STATUS.ACCEPTED)).toHaveAttribute('aria-pressed', 'true');
     await expect(starMatch).toHaveText('Star match score');
   });
 });

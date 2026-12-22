@@ -14,6 +14,13 @@ export interface Comment {
 export interface ProfileDetail {
   updatedAt?: Date;
   createdAt?: Date;
+  /**
+   * The last real contact: a call or WhatsApp tap, a note or a status change (not a plain edit).
+   * The "waiting longest" sort reads it. Server-set; legacy documents get it from a backfill.
+   */
+  lastContactedAt?: Date;
+  /** `name` lower-cased, for name prefix search. Written with every name; never shown. */
+  nameLower?: string;
   comments: Comment[];
   star: StarKey | null;
   starMatchScore: (typeof STAR_SCORES)[StarKey] | 0 | null;

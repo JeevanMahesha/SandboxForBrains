@@ -12,25 +12,27 @@ async function seedTwoProfiles(): Promise<void> {
   ]);
 }
 
-// makeProfile(index) gives each profile the matrimony ID shown on its copy button.
+// makeProfile(index) gives each profile the matrimony ID and the number ("98765 4320N", stored as
+// +91...) shown on its copy buttons.
 const PEOPLE = [
-  { who: 'Ravi Kumar', id: 'M1000' },
-  { who: 'Meena Priya', id: 'M1001' },
+  { who: 'Ravi Kumar', id: 'M1000', shown: '98765 43200' },
+  { who: 'Meena Priya', id: 'M1001', shown: '98765 43201' },
 ];
 
 /**
- * WCAG 2.5.3 (Label in Name): the copy-ID button shows the ID as its text, so its accessible name
- * must contain that text or a voice-control user saying "click M1000" cannot target it.
+ * WCAG 2.5.3 (Label in Name): the copy buttons show the ID and the number as their text, so their
+ * accessible names must contain that text or a voice-control user saying "click M1000" cannot
+ * target them.
  */
 async function expectCopyIdNameHasVisibleText(page: Page): Promise<void> {
-  for (const { who, id } of PEOPLE) {
-    const button = profileRows(page)
-      .filter({ hasText: who })
-      .getByRole('button', {
-        name: /copy matrimony ID/i,
-      });
-    await expect(button).toHaveText(new RegExp(id));
-    await expect(button).toHaveAccessibleName(new RegExp(`^${id}\\b.*${who}`));
+  for (const { who, id, shown } of PEOPLE) {
+    const card = profileRows(page).filter({ hasText: who });
+    const idButton = card.getByRole('button', { name: /^Copy ID of/ });
+    await expect(idButton).toHaveText(new RegExp(id));
+    await expect(idButton).toHaveAccessibleName(`Copy ID of ${who}, ${id}`);
+    const numberButton = card.getByRole('button', { name: /^Copy number of/ });
+    await expect(numberButton).toHaveText(new RegExp(shown));
+    await expect(numberButton).toHaveAccessibleName(`Copy number of ${who}, ${shown}`);
   }
 }
 
@@ -52,13 +54,13 @@ test.describe('desktop card control names', () => {
     await expect(profileRows(page)).toHaveCount(2);
 
     await expectCopyIdNameHasVisibleText(page);
-    for (const { who, id } of PEOPLE) {
+    for (const { who, id, shown } of PEOPLE) {
       await expectUniqueNames(page, 'button', [
         `View ${who}`,
         `Edit ${who}`,
         `Delete ${who}`,
-        `${id}, copy matrimony ID of ${who}`,
-        `Copy mobile number of ${who}`,
+        `Copy ID of ${who}, ${id}`,
+        `Copy number of ${who}, ${shown}`,
       ]);
       await expectUniqueNames(page, 'link', [`Call ${who}`, `WhatsApp ${who}`]);
     }
@@ -74,12 +76,13 @@ test.describe('phone card control names', () => {
     await expect(profileRows(page)).toHaveCount(2);
 
     await expectCopyIdNameHasVisibleText(page);
-    for (const { who, id } of PEOPLE) {
+    for (const { who, id, shown } of PEOPLE) {
       await expectUniqueNames(page, 'button', [
         `View ${who}`,
-        `More actions for ${who}`,
-        `${id}, copy matrimony ID of ${who}`,
-        `Copy mobile number of ${who}`,
+        `Edit ${who}`,
+        `Delete ${who}`,
+        `Copy ID of ${who}, ${id}`,
+        `Copy number of ${who}, ${shown}`,
       ]);
       await expectUniqueNames(page, 'link', [`Call ${who}`, `WhatsApp ${who}`]);
     }

@@ -1,4 +1,4 @@
-import { Service, inject, signal } from '@angular/core';
+import { ErrorHandler, Service, inject, signal } from '@angular/core';
 import { toast } from '@spartan-ng/brain/sonner';
 import { ToolbarAction } from '../models/toolbar.model';
 import { PendingDeleteState, ProfilesService } from './profiles.service';
@@ -10,6 +10,7 @@ import { PendingDeleteState, ProfilesService } from './profiles.service';
 @Service()
 export class ProfileActionsService {
   private readonly profiles = inject(ProfilesService);
+  private readonly errorHandler = inject(ErrorHandler);
   private readonly writableUndoFocusRequest = signal<string | null>(null);
 
   /** `view` and `edit` open the drawer; `delete` deletes at once, with a short Undo. */
@@ -61,15 +62,25 @@ export class ProfileActionsService {
     return true;
   }
 
-  copyToClipboard(value: string | null | undefined, label: string): void {
-    if (!value) return;
-    navigator.clipboard.writeText(value).then(
-      () => {
-        toast.success(`${label} copied to clipboard!`);
-      },
-      () => {
-        toast.error(`Failed to copy ${label.toLowerCase()}`);
-      },
-    );
+  /**
+   * Copies an ID or a number in one click and says so: "ID copied · KM-20431". Resolves true when
+   * it worked, so the button can show its tick.
+   */
+  async copy(value: string | null | undefined, what: 'ID' | 'Number'): Promise<boolean> {
+    if (!value) return false;
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch (error) {
+      this.errorHandler.handleError(error);
+      toast.error(`Could not copy the ${what === 'ID' ? 'ID' : 'number'}`);
+      return false;
+    }
+    toast.success(`${what} copied`, { description: value });
+    return true;
+  }
+
+  /** A call or WhatsApp tap: counts as contact for "waiting longest" (never blocks the link). */
+  recordContact(id: string | number | null | undefined): void {
+    if (id != null) void this.profiles.recordContact(String(id));
   }
 }

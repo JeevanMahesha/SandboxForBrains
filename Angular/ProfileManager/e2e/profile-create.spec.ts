@@ -10,7 +10,8 @@ import {
   profileRows,
   profilesTotal,
   selectStatusFilter,
-  statusFilter,
+  showMoreButton,
+  statusChip,
   test,
 } from './support/fixtures';
 
@@ -35,8 +36,12 @@ test.describe('create profile', () => {
     await expect(page.getByText('Profile added successfully')).toBeVisible();
     await expect(profileRows(page)).toHaveCount(1);
     await expect(profileRows(page).first()).toContainText('Anjali Kumar');
-    // The loosely typed number is persisted in the canonical +91 form.
-    await expect(profileRows(page).first()).toContainText('+919876543210');
+    // The loosely typed number is shown the way people read it; it is persisted as +91 (checked
+    // in the round-trip test below).
+    await expect(profileRows(page).first()).toContainText('98765 43210');
+    expect((await readStoredProfiles())[0]['mobileNumber']).toEqual({
+      stringValue: '+919876543210',
+    });
     await expect(profilesTotal(page)).toHaveText(/^1 profile$/);
   });
 
@@ -87,7 +92,10 @@ test.describe('create profile', () => {
     await expect(dialog.getByRole('heading', { name: 'View Profile' })).toBeVisible();
     await expect(dialog.getByText('Round Trip').first()).toBeVisible();
     await expect(dialog.getByText('M-ROUND-1').first()).toBeVisible();
-    await expect(dialog.getByText('+919876543210').first()).toBeVisible();
+    // The drawer shows the number as people read it; the copy button's accessible name says so.
+    await expect(
+      dialog.getByRole('button', { name: 'Copy number of Round Trip, 98765 43210' }),
+    ).toBeVisible();
     await expect(dialog.getByText(PROFILE_STATUS.MEETING_SCHEDULED).first()).toBeVisible();
     await expect(dialog.getByText(ARIES_LABEL)).toBeVisible();
     await expect(dialog.getByText(`Bharani (${STAR_SCORES.Bharani})`)).toBeVisible();
@@ -99,7 +107,7 @@ test.describe('create profile', () => {
     ).toBeVisible();
   });
 
-  test('stores name and matrimony ID without stray spaces so exact search finds them', async ({
+  test('stores name and matrimony ID without stray spaces so ID and name search find them', async ({
     page,
     loginAsAdmin,
   }) => {
@@ -123,10 +131,16 @@ test.describe('create profile', () => {
     await expect(profilesTotal(page)).toHaveText(/^2 profiles$/);
 
     // The search box trims what is typed and matches matrimonyId exactly.
-    await page.getByPlaceholder('Search by full ID or phone').fill('M-PAD-1');
-    await page.getByPlaceholder('Search by full ID or phone').press('Enter');
+    await page.getByPlaceholder('Search name, full ID or phone').fill('M-PAD-1');
+    await page.getByPlaceholder('Search name, full ID or phone').press('Enter');
     await expect(profilesTotal(page)).toHaveText(/^1 profile$/);
     await expect(profileRows(page)).toHaveCount(1);
+    await expect(profileRows(page).first()).toContainText('Padded Name');
+
+    // Name search matches the start of the stored name: a leading space would hide it.
+    await page.getByPlaceholder('Search name, full ID or phone').fill('padd');
+    await page.getByPlaceholder('Search name, full ID or phone').press('Enter');
+    await expect(profilesTotal(page)).toHaveText(/^1 profile$/);
     await expect(profileRows(page).first()).toContainText('Padded Name');
   });
 
@@ -248,7 +262,7 @@ test.describe('after creating a profile', () => {
   });
 
   test.beforeEach(async () => {
-    // 14 profiles: 8 NEW and 6 ACCEPTED. Page size is 12, so page 2 holds the last 2.
+    // 14 profiles: 8 NEW and 6 ACCEPTED. Active (the default) shows the 8 NEW.
     await seedProfiles(
       Array.from({ length: 14 }, (_, index) =>
         makeProfile(index, { profileStatusId: index < 8 ? 'NEW' : 'ACCEPTED' }),
@@ -256,23 +270,29 @@ test.describe('after creating a profile', () => {
     );
   });
 
-  test('returns to the first page with the new profile on top', async ({ page, loginAsAdmin }) => {
+  test('shows the new profile on top and the rest of the list stays correct', async ({
+    page,
+    loginAsAdmin,
+  }) => {
     await loginAsAdmin();
+    // Show everything and load the second batch, so the create has to reset a longer list.
+    await selectStatusFilter(page, 'All');
     await expect(profileRows(page)).toHaveCount(12);
-
-    const pagination = page.getByRole('navigation', { name: 'pagination' });
-    await pagination.getByText('2', { exact: true }).click();
-    await expect(profileRows(page)).toHaveCount(2);
+    await showMoreButton(page).click();
+    await expect(profileRows(page)).toHaveCount(14);
 
     await openNewProfileWizard(page);
     await fillWizardProfile(page, newProfile('Fresh Arrival', PROFILE_STATUS.NEW));
     await page.getByRole('button', { name: 'Create profile' }).click();
     await expect(page.getByText('Profile added successfully')).toBeVisible();
 
-    await expect(profilesTotal(page)).toHaveText(/^15 profiles$/);
-    await expect(pagination.locator('[aria-current="page"]')).toHaveText('1');
-    await expect(profileRows(page)).toHaveCount(12);
+    // Back on the default (Active) view from the top: a never-contacted profile waits longest, so
+    // it is first, and the 8 seeded NEW profiles follow.
+    await expect(statusChip(page, 'Active')).toHaveAttribute('aria-pressed', 'true');
+    await expect(profilesTotal(page)).toHaveText(/^9 profiles$/);
+    await expect(profileRows(page)).toHaveCount(9);
     await expect(profileRows(page).first()).toContainText('Fresh Arrival');
+    await expect(showMoreButton(page)).toHaveCount(0);
   });
 
   test('clears an active filter that would hide the new profile', async ({
@@ -288,8 +308,8 @@ test.describe('after creating a profile', () => {
     await page.getByRole('button', { name: 'Create profile' }).click();
     await expect(page.getByText('Profile added successfully')).toBeVisible();
 
-    await expect(statusFilter(page)).toContainText('All statuses');
-    await expect(profilesTotal(page)).toHaveText(/^15 profiles$/);
+    await expect(statusChip(page, 'Active')).toHaveAttribute('aria-pressed', 'true');
+    await expect(profilesTotal(page)).toHaveText(/^9 profiles$/);
     await expect(profileRows(page).first()).toContainText('Hidden By Filter');
   });
 });

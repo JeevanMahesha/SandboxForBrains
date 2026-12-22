@@ -18,8 +18,6 @@ import { FormRoot } from '@angular/forms/signals';
 import { provideIcons } from '@ng-icons/core';
 import {
   lucideCheck,
-  lucideCopy,
-  lucideLoaderCircle,
   lucideMessageCircle,
   lucidePencil,
   lucidePhone,
@@ -45,7 +43,9 @@ import {
 } from '../../constant/common.const';
 import { TOOLBAR_ACTIONS } from '../../constant/toolbar.const';
 import { Comment, ProfileDetail } from '../../models/profile.model';
+import { DisplayMobilePipe } from '../../pipes/display-mobile.pipe';
 import { MobileUrlPipe } from '../../pipes/mobile-url.pipe';
+import { CopyButton } from '../shared/copy-button/copy-button';
 import { TimeAgoPipe } from '../../pipes/time-ago.pipe';
 import { ConfirmService } from '../../services/confirm.service';
 import { ProfileActionsService } from '../../services/profile-actions.service';
@@ -64,6 +64,8 @@ import { createProfileForm } from './profile-form';
     DatePipe,
     TimeAgoPipe,
     MobileUrlPipe,
+    DisplayMobilePipe,
+    CopyButton,
     ProfileAvatar,
     ScoreRing,
     BrnSheetContent,
@@ -85,8 +87,6 @@ import { createProfileForm } from './profile-form';
       lucidePlus,
       lucideTrash2,
       lucideCheck,
-      lucideLoaderCircle,
-      lucideCopy,
       lucidePhone,
       lucideMessageCircle,
       lucidePencil,
@@ -209,8 +209,9 @@ export class Profile {
     });
   }
 
-  copyToClipboard(value: string | null | undefined, label: string): void {
-    this.profileActions.copyToClipboard(value, label);
+  /** A Call or WhatsApp tap from the drawer counts as contact. */
+  recordContact(): void {
+    this.profileActions.recordContact(this.selectedProfileId());
   }
 
   closeDrawer(): void {

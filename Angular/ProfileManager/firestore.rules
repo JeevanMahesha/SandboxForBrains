@@ -22,7 +22,8 @@ service cloud.firestore {
     function profileFields() {
       return [
         'name', 'mobileNumber', 'matrimonyId', 'profileStatusId', 'zodiacSign', 'star',
-        'starMatchScore', 'age', 'state', 'city', 'comments', 'createdAt', 'updatedAt'
+        'starMatchScore', 'age', 'state', 'city', 'comments', 'createdAt', 'updatedAt',
+        'lastContactedAt', 'nameLower'
       ];
     }
 
@@ -30,7 +31,8 @@ service cloud.firestore {
     function editableFields() {
       return [
         'name', 'mobileNumber', 'matrimonyId', 'profileStatusId', 'zodiacSign', 'star',
-        'starMatchScore', 'age', 'state', 'city', 'comments', 'updatedAt'
+        'starMatchScore', 'age', 'state', 'city', 'comments', 'updatedAt',
+        'lastContactedAt', 'nameLower'
       ];
     }
 
@@ -67,7 +69,25 @@ service cloud.firestore {
           || data.starMatchScore == null
           || (data.starMatchScore is int && data.starMatchScore >= 0 && data.starMatchScore <= 36))
         // Rules cannot loop, so the notes are bounded by count only (1 MB document limit applies).
-        && (!keys.hasAny(['comments']) || (data.comments is list && data.comments.size() <= 200));
+        && (!keys.hasAny(['comments']) || (data.comments is list && data.comments.size() <= 200))
+        // The name search key must always be the name lower-cased (toNameSearchKey in the app).
+        && (!keys.hasAny(['name', 'nameLower'])
+          || (data.get('nameLower', null) is string && data.nameLower == data.name.lower()));
+    }
+
+    // lastContactedAt is stamped with the server time (a call/WhatsApp tap, a note, a status
+    // change), or null on create. The one exception is the backfill: a document that has none yet may get its
+    // updatedAt (or, failing that, createdAt) copied in (scripts/backfill-profile-fields.mjs).
+    function lastContactedIsValid(keys) {
+      return !keys.hasAny(['lastContactedAt'])
+        || request.resource.data.lastContactedAt == request.time
+        // A new profile has not been contacted yet (null sorts first in "waiting longest").
+        || (resource == null && request.resource.data.lastContactedAt == null)
+        || (resource != null
+          && !('lastContactedAt' in resource.data)
+          && request.resource.data.lastContactedAt != null
+          && request.resource.data.lastContactedAt
+            == resource.data.get('updatedAt', resource.data.get('createdAt', null)));
     }
 
     match /profiles/{profileId} {
@@ -79,17 +99,22 @@ service cloud.firestore {
           ['name', 'mobileNumber', 'matrimonyId', 'profileStatusId', 'createdAt', 'updatedAt'])
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
-        && fieldsAreValid(request.resource.data, request.resource.data.keys());
+        && fieldsAreValid(request.resource.data, request.resource.data.keys())
+        && lastContactedIsValid(request.resource.data.keys());
 
       // createdAt never changes, matrimonyId stays, updatedAt is stamped with the server time,
-      // and only the fields that change are validated (legacy documents stay editable).
+      // and only the fields that change are validated (legacy documents stay editable). A write
+      // that touches only lastContactedAt/nameLower (a call tap, the backfill) leaves updatedAt.
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(editableFields())
         && 'matrimonyId' in request.resource.data
-        && request.resource.data.updatedAt == request.time
+        && (request.resource.data.updatedAt == request.time
+          || request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['lastContactedAt', 'nameLower']))
         && fieldsAreValid(
-          request.resource.data, request.resource.data.diff(resource.data).affectedKeys());
+          request.resource.data, request.resource.data.diff(resource.data).affectedKeys())
+        && lastContactedIsValid(request.resource.data.diff(resource.data).affectedKeys());
 
       allow delete: if isAdmin();
     }

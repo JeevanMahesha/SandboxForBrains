@@ -13,31 +13,31 @@
     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans',
     sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 
+  /* Midnight · Pro (mockups/theme-styles.html): solid surfaces, indigo, a dotted page and a dark
+     header bar. Cards and panels are opaque, so text contrast is measured on solid colours. */
   --radius: 0.875rem;
-  --background: oklch(0.97 0.012 285);
-  --foreground: oklch(0.2 0.04 285);
-  --card: oklch(1 0 0 / 62%);
-  --card-foreground: oklch(0.2 0.04 285);
-  --popover: oklch(1 0 0 / 98%);
-  --popover-foreground: oklch(0.2 0.04 285);
-  --primary: oklch(0.55 0.24 292);
+  --background: oklch(0.985 0.003 270);
+  --foreground: oklch(0.2 0.02 270);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.02 270);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2 0.02 270);
+  --primary: oklch(0.5 0.2 265);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(1 0 0 / 55%);
-  --secondary-foreground: oklch(0.25 0.05 285);
-  --muted: oklch(0.93 0.02 285 / 70%);
-  --muted-foreground: oklch(0.46 0.03 285);
-  --accent: oklch(0.94 0.035 290);
-  --accent-foreground: oklch(0.25 0.08 290);
-  /* L 0.577 -> 0.55: error text on the bare page background was 4.36:1, now 4.7:1 (needs 4.5). */
+  --secondary: oklch(0.965 0.005 270);
+  --secondary-foreground: oklch(0.25 0.03 270);
+  --muted: oklch(0.965 0.005 270);
+  --muted-foreground: oklch(0.46 0.02 270);
+  --accent: oklch(0.95 0.02 265);
+  --accent-foreground: oklch(0.3 0.1 265);
+  /* Error text on the page background: 4.7:1 (needs 4.5). */
   --destructive: oklch(0.55 0.245 27.325);
   /* Positive / contact actions (WhatsApp, finished wizard steps): Tailwind green-700 on light. */
   --success: oklch(52.7% 0.154 150.069);
-  --border: oklch(0.25 0.05 280 / 13%);
-  /* Control boundary and focus colour must be 3:1 against the surface (WCAG 1.4.11): the border was
-     1.4:1 (16% ink) and the focus border 2.5:1 (ring at 60% alpha). Border now 52% ink (about
-     3.2:1 on page, card and popover); the ring is opaque (about 5:1). */
-  --input: oklch(0.25 0.05 280 / 52%);
-  --ring: oklch(0.55 0.24 292);
+  /* Card and divider lines are decorative; control boundaries use --input (3:1, WCAG 1.4.11). */
+  --border: oklch(0.9 0.01 270);
+  --input: oklch(0.25 0.03 270 / 52%);
+  --ring: oklch(0.5 0.2 265);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -47,13 +47,11 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
 
-  /* Glass design tokens */
-  --gradient-primary: linear-gradient(135deg, oklch(0.55 0.24 292), oklch(0.52 0.22 270));
-  --aurora-1: oklch(0.8 0.12 295 / 55%);
-  --aurora-2: oklch(0.86 0.1 210 / 50%);
-  --aurora-3: oklch(0.88 0.09 350 / 45%);
-  --glass-blur: 20px;
-  --score-track: oklch(0.25 0.05 280 / 14%);
+  /* Accents only (progress bars, the star-match number, the login headline); buttons are flat. */
+  --gradient-primary: linear-gradient(135deg, oklch(0.5 0.2 265), oklch(0.46 0.19 252));
+  --grid-dot: oklch(0.84 0.01 270);
+  --header-bar: oklch(0.19 0.025 270);
+  --score-track: oklch(0.25 0.03 270 / 14%);
   --score-fill: oklch(0.62 0.15 215);
 }
 
@@ -63,28 +61,28 @@
 :root.dark {
   color-scheme: dark;
 
-  --background: oklch(0.13 0.02 285);
-  --foreground: oklch(0.97 0.01 285);
-  --card: oklch(1 0 0 / 6%);
-  --card-foreground: oklch(0.97 0.01 285);
-  --popover: oklch(0.2 0.03 285 / 98%);
-  --popover-foreground: oklch(0.97 0.01 285);
-  --primary: oklch(0.58 0.23 292);
+  --background: oklch(0.13 0.01 270);
+  --foreground: oklch(0.96 0.005 270);
+  --card: oklch(0.17 0.012 270);
+  --card-foreground: oklch(0.96 0.005 270);
+  --popover: oklch(0.19 0.014 270);
+  --popover-foreground: oklch(0.96 0.005 270);
+  /* White on L 0.56 indigo is about 4.6:1 (button text needs 4.5). */
+  --primary: oklch(0.56 0.2 265);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(1 0 0 / 8%);
-  --secondary-foreground: oklch(0.97 0.01 285);
-  --muted: oklch(1 0 0 / 8%);
-  --muted-foreground: oklch(0.79 0.03 285);
-  --accent: oklch(1 0 0 / 10%);
-  --accent-foreground: oklch(0.97 0.01 285);
+  --secondary: oklch(1 0 0 / 7%);
+  --secondary-foreground: oklch(0.96 0.005 270);
+  --muted: oklch(1 0 0 / 7%);
+  --muted-foreground: oklch(0.76 0.02 270);
+  --accent: oklch(1 0 0 / 9%);
+  --accent-foreground: oklch(0.96 0.005 270);
   --destructive: oklch(0.704 0.191 22.216);
   /* Tailwind green-400 on dark. */
   --success: oklch(79.2% 0.209 151.711);
-  --border: oklch(1 0 0 / 12%);
-  /* Dark: border was 1.7-1.8:1 (15% white), now 30% (about 3.2:1); ring opaque. Inputs also use
-     this token at 30% as their fill (dark:bg-input/30), so that fill is slightly lighter. */
+  --border: oklch(1 0 0 / 10%);
+  /* Inputs use this token at 30% as their fill (dark:bg-input/30) and as their 3:1 boundary. */
   --input: oklch(1 0 0 / 30%);
-  --ring: oklch(0.68 0.2 292);
+  --ring: oklch(0.7 0.16 265);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.985 0 0);
@@ -94,10 +92,9 @@
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
 
-  --gradient-primary: linear-gradient(135deg, oklch(0.58 0.23 292), oklch(0.54 0.21 270));
-  --aurora-1: oklch(0.42 0.2 295 / 55%);
-  --aurora-2: oklch(0.45 0.12 215 / 45%);
-  --aurora-3: oklch(0.42 0.17 350 / 40%);
+  --gradient-primary: linear-gradient(135deg, oklch(0.62 0.19 265), oklch(0.58 0.18 252));
+  --grid-dot: oklch(0.27 0.01 270);
+  --header-bar: oklch(0.2 0.02 270);
   --score-track: oklch(1 0 0 / 14%);
   --score-fill: oklch(0.8 0.13 210);
 }
@@ -115,34 +112,61 @@
   }
 }
 
-/* ── Glass look ─────────────────────────────────────────────────────────── */
-/* Aurora backdrop: gradients only (no blur filter) so it stays cheap on phones. */
+/* ── Midnight · Pro surfaces ─────────────────────────────────────────────── */
+/* The page: a faint dotted grid, every 18px (decision: keep the grid). */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background:
-    radial-gradient(40rem 40rem at 0% 0%, var(--aurora-1), transparent 70%),
-    radial-gradient(36rem 36rem at 100% 100%, var(--aurora-2), transparent 70%),
-    radial-gradient(28rem 28rem at 55% 45%, var(--aurora-3), transparent 70%);
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 18px 18px;
 }
 
-@utility glass {
+/* Solid card (`surface`) and panel (`surface-strong`) backgrounds. */
+@utility surface {
   background-color: var(--card);
   border: 1px solid var(--border);
-  backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+  box-shadow: 0 1px 0 oklch(0.2 0.02 270 / 4%);
 }
 
-@utility glass-strong {
+@utility surface-strong {
   background-color: var(--popover);
   border: 1px solid var(--border);
-  backdrop-filter: blur(calc(var(--glass-blur) * 1.5)) saturate(1.5);
+}
+
+/*
+ * The dark header bar, in both themes. It re-declares the dark tokens inside itself, so the search
+ * box, ghost and outline buttons and the account trigger in it draw in their dark style even in
+ * light mode; the primary button keeps the page's indigo.
+ */
+@utility header-bar {
+  color-scheme: dark;
+  --foreground: oklch(0.97 0.005 270);
+  --muted-foreground: oklch(0.78 0.015 270);
+  --muted: oklch(1 0 0 / 10%);
+  --accent: oklch(1 0 0 / 12%);
+  --accent-foreground: oklch(0.97 0.005 270);
+  --border: oklch(1 0 0 / 16%);
+  --input: oklch(1 0 0 / 34%);
+  --background: var(--header-bar);
+  background-color: var(--header-bar);
+  color: var(--foreground);
+  border: 1px solid var(--border);
 }
 
 @utility bg-gradient-brand {
   background-image: var(--gradient-primary);
+}
+
+/*
+ * Primary buttons are flat indigo. Spartan's hover is `bg-primary/80` (20% see-through), which over
+ * a white card pales the indigo until white text drops under 4.5:1; darken on hover instead. Not in
+ * a layer, so it wins over the Helm utility.
+ */
+[data-slot='button'].bg-primary:hover {
+  background-color: color-mix(in oklch, var(--primary), black 12%);
 }
 
 /* Small uppercase caption above a group of fields, filters or stars. */
@@ -155,30 +179,11 @@ body::before {
   color: var(--muted-foreground);
 }
 
-@layer components {
-  [data-slot='card'],
-  [data-slot='sheet-content'],
-  [data-slot='popover-content'],
-  [data-slot='dropdown-menu'],
-  [data-slot='dialog-content'],
-  [data-slot='alert-dialog-content'],
-  [role='listbox'] {
-    backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
-  }
-
-  /* Default (primary) buttons get the brand gradient. */
-  [data-slot='button'].bg-primary {
-    background-image: var(--gradient-primary);
-    box-shadow: 0 8px 20px -10px var(--primary);
-  }
-  [data-slot='button'].bg-primary:hover {
-    filter: brightness(1.1);
-  }
-}
-
-@media (max-width: 767px) {
-  :root {
-    --glass-blur: 10px;
+/* A row that scrolls sideways by swipe or trackpad (the phone status chips) without a scrollbar. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
   }
 }
 
@@ -211,23 +216,13 @@ body::before {
 
 /*
  * Windows High Contrast (forced colors) replaces every background-color with the page colour, so
- * the coloured status dots and the card's status edge would vanish. They sit next to the status
- * name, so the colour is only a visual aid: keep them visible as a solid mark in the text colour.
+ * the coloured status dots would vanish. They sit next to the status name, so the colour is only a
+ * visual aid: keep them visible as a solid mark in the text colour.
  */
 @media (forced-colors: active) {
   .status-dot {
     forced-color-adjust: none;
     background-color: CanvasText;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  /* `:root.dark` also sets --card (higher specificity than a bare `:root`), so name it here too or
-     dark mode keeps its 6% white card. Placed after the dark block so it wins on order. */
-  :root,
-  :root.dark {
-    --card: var(--popover);
-    --glass-blur: 0px;
   }
 }
 

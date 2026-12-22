@@ -1,10 +1,19 @@
 import type { Page } from '@playwright/test';
 import { makeProfile, seedProfiles } from './support/emulator';
-import { expect, profileRows, profilesTotal, sheetStatusButton, test } from './support/fixtures';
+import {
+  expect,
+  profileRows,
+  profilesTotal,
+  selectStatusFilter,
+  showMoreButton,
+  statusChip,
+  test,
+} from './support/fixtures';
 
-// The phone toolbar (< 768px) hides the desktop selects: sort, status and star-match score live in
-// the bottom "Filters" sheet, active filters show as removable chips and a count badge, and the
-// page size sits in the pager footer. This spec covers that sheet end to end.
+// The phone toolbar (< 768px) hides the desktop selects: sort and star-match score live in the
+// bottom "Filters" sheet. Only the star-match filter shows as a removable chip and in the count
+// badge; the status chip row sits on the toolbar itself. The list shows 12 rows and a "Show more"
+// button instead of pages. This spec covers that end to end.
 test.use({ viewport: { width: 390, height: 844 } });
 
 const filtersButton = (page: Page) =>
@@ -23,12 +32,16 @@ async function openSheet(page: Page) {
   return sheet(page);
 }
 
-/** Seeds one profile per scenario field so every sheet control visibly changes the list. */
+/**
+ * Seeds one profile per scenario. The default list is "Active" (everything but Accepted and
+ * Rejected) sorted "Waiting longest" (lowest index first), so it holds the first three of these.
+ */
 async function seedMixed() {
   await seedProfiles([
-    makeProfile(0, { name: 'Oldest Accepted', profileStatusId: 'ACCEPTED', starMatchScore: 6 }),
-    makeProfile(1, { name: 'Middle New', profileStatusId: 'NEW', starMatchScore: 8 }),
-    makeProfile(2, { name: 'Newest Accepted', profileStatusId: 'ACCEPTED', starMatchScore: 8 }),
+    makeProfile(0, { name: 'First New', profileStatusId: 'NEW', starMatchScore: 6 }),
+    makeProfile(1, { name: 'Middle Contacted', profileStatusId: 'CONTACTED', starMatchScore: 8 }),
+    makeProfile(2, { name: 'Last New', profileStatusId: 'NEW', starMatchScore: 8 }),
+    makeProfile(3, { name: 'Done Accepted', profileStatusId: 'ACCEPTED', starMatchScore: 8 }),
   ]);
 }
 
@@ -51,6 +64,20 @@ test.describe('phone Filters sheet: open, close and focus', () => {
     await expect(filtersButton(page)).toBeFocused();
   });
 
+  test('the sheet holds only Sort and Star Match Score, no status buttons', async ({
+    page,
+    loginAsAdmin,
+  }) => {
+    await seedMixed();
+    await loginAsAdmin();
+    await expect(profileRows(page)).toHaveCount(3);
+
+    const dialog = await openSheet(page);
+    await expect(dialog.getByRole('combobox', { name: 'Sort' })).toHaveText('Waiting longest');
+    await expect(dialog.getByRole('combobox', { name: 'Star match score' })).toBeVisible();
+    await expect(dialog.getByRole('group', { name: 'Profile status' })).toHaveCount(0);
+  });
+
   test('the "Show N profiles" button closes it and its label follows the filtered total', async ({
     page,
     loginAsAdmin,
@@ -62,7 +89,8 @@ test.describe('phone Filters sheet: open, close and focus', () => {
     const dialog = await openSheet(page);
     await expect(dialog.getByRole('button', { name: 'Show 3 profiles' })).toBeVisible();
 
-    await sheetStatusButton(page, 'New').click();
+    await dialog.getByRole('combobox', { name: 'Star match score' }).click();
+    await page.getByRole('option', { name: '6', exact: true }).click();
     await expect(profileRows(page)).toHaveCount(1);
     // Singular once exactly one profile matches.
     await dialog.getByRole('button', { name: 'Show 1 profile', exact: true }).click();
@@ -79,7 +107,8 @@ test.describe('phone Filters sheet: open, close and focus', () => {
     await expect(profileRows(page)).toHaveCount(3);
 
     const dialog = await openSheet(page);
-    await sheetStatusButton(page, 'Accepted').click();
+    await dialog.getByRole('combobox', { name: 'Star match score' }).click();
+    await page.getByRole('option', { name: '8', exact: true }).click();
     await expect(profileRows(page)).toHaveCount(2);
 
     // The backdrop covers the page above the bottom sheet.
@@ -155,27 +184,29 @@ test.describe('phone Filters sheet: keyboard', () => {
 });
 
 test.describe('phone Filters sheet: controls change the list', () => {
-  test('Sort switches to oldest first and Clear puts it back', async ({ page, loginAsAdmin }) => {
+  test('Sort switches to newest first and Clear puts it back', async ({ page, loginAsAdmin }) => {
     await seedMixed();
     await loginAsAdmin();
     const rows = profileRows(page);
-    await expect(rows.first()).toContainText('Newest Accepted');
+    // "Waiting longest" is the default: lowest index (never contacted, created first) on top.
+    await expect(rows.first()).toContainText('First New');
+    await expect(rows.last()).toContainText('Last New');
 
     const dialog = await openSheet(page);
-    // Newest first is the default, so there is nothing to clear yet.
+    // Waiting longest is the default, so there is nothing to clear yet.
     await expect(dialog.getByRole('button', { name: 'Clear' })).toBeDisabled();
 
     await dialog.getByRole('combobox', { name: 'Sort' }).click();
-    await page.getByRole('option', { name: 'Oldest First', exact: true }).click();
-    await expect(rows.first()).toContainText('Oldest Accepted');
-    await expect(rows.last()).toContainText('Newest Accepted');
+    await page.getByRole('option', { name: 'Newest First', exact: true }).click();
+    await expect(rows.first()).toContainText('Last New');
+    await expect(rows.last()).toContainText('First New');
     // A non-default sort is not a "filter" (no chip), but Clear becomes useful.
     await expect(activeFilters(page)).toHaveCount(0);
     await expect(dialog.getByRole('button', { name: 'Clear' })).toBeEnabled();
 
     await dialog.getByRole('button', { name: 'Clear' }).click();
-    await expect(rows.first()).toContainText('Newest Accepted');
-    await expect(dialog.getByRole('combobox', { name: 'Sort' })).toHaveText('Newest First');
+    await expect(rows.first()).toContainText('First New');
+    await expect(dialog.getByRole('combobox', { name: 'Sort' })).toHaveText('Waiting longest');
     await expect(dialog.getByRole('button', { name: 'Clear' })).toBeDisabled();
 
     // Closed again, the button reports no active filter: sort alone never counts as one.
@@ -198,8 +229,8 @@ test.describe('phone Filters sheet: controls change the list', () => {
     await dialog.getByRole('combobox', { name: 'Star match score' }).click();
     await page.getByRole('option', { name: '8', exact: true }).click();
     await expect(rows).toHaveCount(2);
-    await expect(rows.first()).toContainText('Newest Accepted');
-    await expect(rows.last()).toContainText('Middle New');
+    await expect(rows.first()).toContainText('Middle Contacted');
+    await expect(rows.last()).toContainText('Last New');
     await dialog.getByRole('button', { name: /^Show 2 profiles/ }).click();
 
     // One active filter: the button's name carries the count, the chip is removable.
@@ -213,7 +244,7 @@ test.describe('phone Filters sheet: controls change the list', () => {
     await expect(filtersButton(page)).toHaveAccessibleName('Filters');
   });
 
-  test('status and score combine, show two chips and a badge of 2, and each chip removes only its own filter', async ({
+  test('the status chip and score combine, but only the score counts as a sheet filter', async ({
     page,
     loginAsAdmin,
   }) => {
@@ -222,27 +253,33 @@ test.describe('phone Filters sheet: controls change the list', () => {
     const rows = profileRows(page);
     await expect(rows).toHaveCount(3);
 
+    // Status is picked on the toolbar chip row, not in the sheet.
+    await selectStatusFilter(page, 'All');
+    await expect(rows).toHaveCount(4);
+    await expect(filtersButton(page)).toHaveAccessibleName('Filters');
+    await expect(activeFilters(page)).toHaveCount(0);
+
     const dialog = await openSheet(page);
-    await sheetStatusButton(page, 'Accepted').click();
     await dialog.getByRole('combobox', { name: 'Star match score' }).click();
     await page.getByRole('option', { name: '8', exact: true }).click();
-    await expect(rows).toHaveCount(1);
-    await expect(rows.first()).toContainText('Newest Accepted');
+    await expect(rows).toHaveCount(3);
     await dialog.getByRole('button', { name: /^Show \d+ profiles?$/ }).click();
     await expect(dialog).toHaveCount(0);
 
-    await expect(filtersButton(page)).toHaveAccessibleName('Filters, 2 active');
-    const chips = activeFilters(page);
-    await expect(chips.getByRole('button')).toHaveCount(2);
-
-    await chips.getByRole('button', { name: 'Remove filter Accepted' }).click();
-    // Only the status goes: the score filter still narrows to the two score-8 profiles.
-    await expect(rows).toHaveCount(2);
+    // The badge and the removable chips count the score only; the status chip stays on the row.
     await expect(filtersButton(page)).toHaveAccessibleName('Filters, 1 active');
-    await expect(chips.getByRole('button', { name: 'Remove filter Score 8' })).toBeVisible();
+    const chips = activeFilters(page);
+    await expect(chips.getByRole('button')).toHaveCount(1);
+    await expect(statusChip(page, 'All')).toHaveAttribute('aria-pressed', 'true');
+
+    await chips.getByRole('button', { name: 'Remove filter Score 8' }).click();
+    // Only the score goes: the "All" status chip still shows all four.
+    await expect(rows).toHaveCount(4);
+    await expect(filtersButton(page)).toHaveAccessibleName('Filters');
+    await expect(statusChip(page, 'All')).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('Clear in the sheet resets status, score and sort but keeps the search text', async ({
+  test('Clear in the sheet resets sort and score but keeps the status chip and the search text', async ({
     page,
     loginAsAdmin,
   }) => {
@@ -251,28 +288,32 @@ test.describe('phone Filters sheet: controls change the list', () => {
     const rows = profileRows(page);
     await expect(rows).toHaveCount(3);
 
+    await selectStatusFilter(page, 'All');
+    await expect(rows).toHaveCount(4);
+    // Search is on the toolbar, not in the sheet; Clear must not wipe it. M1003 is "Done Accepted".
+    const search = page.getByPlaceholder('Search name, full ID or phone');
+    await search.fill('M1003');
+    await expect(rows).toHaveCount(1);
+
     const dialog = await openSheet(page);
-    await sheetStatusButton(page, 'Accepted').click();
     await dialog.getByRole('combobox', { name: 'Sort' }).click();
     await page.getByRole('option', { name: 'Oldest First', exact: true }).click();
-    await expect(rows).toHaveCount(2);
-    await expect(rows.first()).toContainText('Oldest Accepted');
+    await dialog.getByRole('combobox', { name: 'Star match score' }).click();
+    await page.getByRole('option', { name: '8', exact: true }).click();
+    await expect(dialog.getByRole('button', { name: 'Clear' })).toBeEnabled();
+    await dialog.getByRole('button', { name: 'Clear' }).click();
+    await expect(dialog.getByRole('combobox', { name: 'Sort' })).toHaveText('Waiting longest');
+    await expect(dialog.getByRole('combobox', { name: 'Star match score' })).toHaveText(
+      'Star match score',
+    );
+    await expect(dialog.getByRole('button', { name: 'Clear' })).toBeDisabled();
     await dialog.getByRole('button', { name: /^Show \d+ profiles?$/ }).click();
     await expect(dialog).toHaveCount(0);
 
-    // Search is on the toolbar, not in the sheet; Clear must not wipe it. M1001 is "Middle New".
-    const search = page.getByPlaceholder('Search by full ID or phone');
-    await search.fill('M1000');
+    await expect(statusChip(page, 'All')).toHaveAttribute('aria-pressed', 'true');
+    await expect(search).toHaveValue('M1003');
     await expect(rows).toHaveCount(1);
-    await expect(rows.first()).toContainText('Oldest Accepted');
-
-    await openSheet(page);
-    await dialog.getByRole('button', { name: 'Clear' }).click();
-    await expect(sheetStatusButton(page, 'All')).toHaveAttribute('aria-pressed', 'true');
-    await expect(dialog.getByRole('combobox', { name: 'Sort' })).toHaveText('Newest First');
-    await expect(dialog.getByRole('button', { name: 'Clear' })).toBeDisabled();
-    await expect(search).toHaveValue('M1000');
-    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('Done Accepted');
   });
 
   test('chosen filters are still selected when the sheet is reopened', async ({
@@ -284,7 +325,6 @@ test.describe('phone Filters sheet: controls change the list', () => {
     await expect(profileRows(page)).toHaveCount(3);
 
     let dialog = await openSheet(page);
-    await sheetStatusButton(page, 'Accepted').click();
     await dialog.getByRole('combobox', { name: 'Sort' }).click();
     await page.getByRole('option', { name: 'Oldest First', exact: true }).click();
     await dialog.getByRole('combobox', { name: 'Star match score' }).click();
@@ -294,32 +334,28 @@ test.describe('phone Filters sheet: controls change the list', () => {
     await expect(profileRows(page)).toHaveCount(1);
 
     dialog = await openSheet(page);
-    await expect(sheetStatusButton(page, 'Accepted')).toHaveAttribute('aria-pressed', 'true');
-    await expect(sheetStatusButton(page, 'All')).toHaveAttribute('aria-pressed', 'false');
     await expect(dialog.getByRole('combobox', { name: 'Sort' })).toHaveText('Oldest First');
     await expect(dialog.getByRole('combobox', { name: 'Star match score' })).toHaveText('6');
     await expect(dialog.getByRole('button', { name: 'Clear' })).toBeEnabled();
   });
 });
 
-test.describe('phone pager page size', () => {
-  test('the page-size select in the pager footer shows more rows on one page', async ({
+test.describe('phone "Show more"', () => {
+  test('the list shows 12 rows and "Show more" appends the rest', async ({
     page,
     loginAsAdmin,
   }) => {
-    // 14 profiles: the phone list pages at 12, so 2 spill onto page 2.
+    // 14 profiles: the first 12 show, the last 2 come with "Show more".
     await seedProfiles(Array.from({ length: 14 }, (_, index) => makeProfile(index)));
     await loginAsAdmin();
     await expect(profileRows(page)).toHaveCount(12);
     await expect(profilesTotal(page)).toContainText('14');
+    await expect(page.getByText(/Showing\s+12\s+of/)).toBeVisible();
 
-    const pager = page.locator('app-profiles-list hlm-numbered-pagination');
-    await pager.getByRole('combobox').click();
-    await page.getByRole('option', { name: '24', exact: true }).click();
+    await showMoreButton(page).click();
 
     await expect(profileRows(page)).toHaveCount(14);
-    await expect(pager.getByRole('combobox')).toHaveText('24');
-    // One page now holds everything, so no page 2 link remains.
-    await expect(pager.getByRole('link', { name: 'Go to page 2' })).toHaveCount(0);
+    await expect(profilesTotal(page)).toContainText('14');
+    await expect(showMoreButton(page)).toHaveCount(0);
   });
 });

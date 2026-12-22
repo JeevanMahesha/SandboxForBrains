@@ -28,12 +28,15 @@ final class Monitor: ObservableObject {
     private let slowInterval: TimeInterval = 5
     private let historyWindow: TimeInterval = 300
     private var observers: [NSObjectProtocol] = []
+    private var cancellables: Set<AnyCancellable> = []
 
     init() {
         launchAtLogin = SMAppService.mainApp.status == .enabled
         alerts.start()
         alerts.onAction = { [weak self] action, groupId in self?.perform(action, groupId: groupId) }
         trees.recoverAfterLaunch()   // anything still stopped from a crashed run
+        // Views read monitor.trees directly, so a pause or resume must refresh them too.
+        trees.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
 
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in

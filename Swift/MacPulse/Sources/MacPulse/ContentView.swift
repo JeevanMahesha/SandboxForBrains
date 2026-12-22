@@ -49,6 +49,9 @@ struct ContentView: View {
     private var cards: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
+            if monitor.risk.level != .low {
+                FreezeRiskBanner()
+            }
             if let s = monitor.snapshot {
                 cpuCard(s)
                 gpuCard(s)
@@ -64,6 +67,9 @@ struct ContentView: View {
                     batteryCard(s).glassEffectID("battery", in: glassSpace)
                 }
                 topAppsCard
+                if !monitor.trees.paused.isEmpty {
+                    PausedSection()
+                }
             } else {
                 ProgressView("Reading system stats…")
                     .frame(maxWidth: .infinity, minHeight: 200)
@@ -245,6 +251,7 @@ struct ContentView: View {
             }
             ForEach(monitor.topGroups) { group in
                 ProcessRow(group: group, showMemory: monitor.sortByMemory)
+                    .environmentObject(monitor)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 11)
@@ -481,7 +488,96 @@ struct Sparkline: View {
     }
 }
 
+/// Shown while freeze risk is Rising or High: why, who, and one-click Pause / Quit tree for the biggest pausable tree.
+struct FreezeRiskBanner: View {
+    @EnvironmentObject var monitor: Monitor
+
+    var body: some View {
+        let high = monitor.risk.level == .high
+        let color: Color = high ? .red : .orange
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: high ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
+                Text("Freeze risk: \(monitor.risk.level.label)").font(.subheadline.bold())
+                Spacer()
+            }
+            .foregroundStyle(color)
+            Text(reason).font(.caption).foregroundStyle(.secondary)
+            if let culprit = monitor.pausableCulprit {
+                HStack(spacing: 6) {
+                    Text("\(culprit.displayName) · \(formatBytes(culprit.memBytes))")
+                        .font(.caption.bold()).lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 4)
+                    Button("Pause") { monitor.pause(culprit) }
+                        .buttonStyle(.glass).controlSize(.small)
+                    Button("Quit tree") { monitor.quit(culprit) }
+                        .buttonStyle(.glass).controlSize(.small)
+                }
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular.tint(color.opacity(0.3)), in: .rect(cornerRadius: 16))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var reason: String {
+        var parts: [String] = []
+        if monitor.risk.swapGrowth > 0 { parts.append("Swap +\(formatBytes(monitor.risk.swapGrowth)) in 2 min") }
+        if let pressure = monitor.snapshot?.memory.pressure, pressure != .normal { parts.append("pressure \(pressure.label.lowercased())") }
+        return parts.isEmpty ? "Memory is getting tight" : parts.joined(separator: " · ")
+    }
+}
+
+/// Trees MacPulse has paused, with how long ago, Resume and Quit.
+struct PausedSection: View {
+    @EnvironmentObject var monitor: Monitor
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Paused", systemImage: "pause.circle.fill").font(.subheadline.bold())
+            // Refresh "paused 4 min" twice a minute even when nothing else changes.
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(monitor.trees.paused) { tree in
+                        HStack(spacing: 8) {
+                            Image(systemName: "pause.fill").foregroundStyle(.secondary).frame(width: 22)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(tree.name).lineLimit(1).truncationMode(.middle)
+                                Text("paused \(Self.elapsed(from: tree.pausedAt, to: context.date))")
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Resume") { monitor.resume(tree.id) }
+                                .buttonStyle(.glass).controlSize(.small)
+                            Button("Quit") { quit(tree) }
+                                .buttonStyle(.glass).controlSize(.small)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+    }
+
+    private func quit(_ tree: PausedTree) {
+        let group = monitor.group(tree.id) ?? ProcGroup(id: tree.id, name: tree.name, bundlePath: nil, pids: [],
+                                                       memBytes: 0, cpuPercent: 0, topChild: "")
+        monitor.quit(group)
+    }
+
+    static func elapsed(from start: Date, to now: Date) -> String {
+        let minutes = Int(now.timeIntervalSince(start) / 60)
+        if minutes < 1 { return "just now" }
+        if minutes < 60 { return "\(minutes) min" }
+        return "\(minutes / 60) h \(minutes % 60) min"
+    }
+}
+
 struct ProcessRow: View {
+    @EnvironmentObject var monitor: Monitor
     let group: ProcGroup
     let showMemory: Bool
 
@@ -495,6 +591,13 @@ struct ProcessRow: View {
             Spacer()
             Text(showMemory ? formatBytes(group.memBytes) : "\(Int(group.cpuPercent.rounded()))%")
                 .font(.body.monospacedDigit().bold())
+            if monitor.trees.isPaused(group.id) {
+                Text("Paused").font(.caption.bold()).foregroundStyle(.secondary)
+            } else if monitor.trees.canPause(group) {
+                Button("Pause") { monitor.pause(group) }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+            }
             Button("Quit") { QuitActions.confirmAndQuit(group) }
                 .buttonStyle(.glass)
                 .controlSize(.small)

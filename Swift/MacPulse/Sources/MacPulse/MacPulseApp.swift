@@ -16,7 +16,7 @@ struct MacPulseApp: App {
     }
 }
 
-/// Menu bar item: a colored status dot (by memory pressure) plus live CPU and RAM %.
+/// Menu bar item: a colored status dot (by freeze risk) plus live CPU and RAM %.
 struct StatusLabel: View {
     @ObservedObject var monitor: Monitor
     /// Compact by default: a crowded menu bar (or the notch) hides items that don't fit,
@@ -26,7 +26,7 @@ struct StatusLabel: View {
     var body: some View {
         // Text adopts the menu bar's own tint (light/dark); only the dot is a fixed-color image.
         HStack(spacing: 4) {
-            Image(nsImage: StatusIcon.dot(color: StatusIcon.color(for: monitor.snapshot?.memory.pressure)))
+            Image(nsImage: StatusIcon.dot(color: StatusIcon.color(for: monitor.risk.level)))
             Text(StatusIcon.text(for: monitor.snapshot, compact: compact))
                 .monospacedDigit()
         }
@@ -34,11 +34,11 @@ struct StatusLabel: View {
 }
 
 enum StatusIcon {
-    static func color(for pressure: MemoryPressure?) -> NSColor {
-        switch pressure {
-        case .warning: return .systemYellow
-        case .critical: return .systemRed
-        default: return .systemGreen
+    static func color(for risk: RiskLevel) -> NSColor {
+        switch risk {
+        case .low: return .systemGreen
+        case .rising: return .systemYellow
+        case .high: return .systemRed
         }
     }
 

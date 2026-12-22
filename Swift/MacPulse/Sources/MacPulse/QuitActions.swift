@@ -46,7 +46,11 @@ enum QuitActions {
             }
         }
         // Not a GUI app (e.g. a group of node processes): signal each pid we own.
+        // SIGCONT too, so a paused process can act on the SIGTERM.
         let signal = force ? SIGKILL : SIGTERM
-        for pid in group.pids { kill(pid, signal) }
+        for pid in group.pids {
+            kill(pid, signal)
+            kill(pid, SIGCONT)
+        }
     }
 }

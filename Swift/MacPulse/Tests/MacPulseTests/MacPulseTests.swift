@@ -618,3 +618,19 @@ struct FreezeAlertTests {
         #expect(a.groupId == "tree:12")
     }
 }
+
+@MainActor
+struct PausedLabelTests {
+    @Test func test_elapsedLabel() {
+        let t0 = Date()
+        #expect(PausedSection.elapsed(from: t0, to: t0.addingTimeInterval(20)) == "just now")
+        #expect(PausedSection.elapsed(from: t0, to: t0.addingTimeInterval(4 * 60)) == "4 min")
+        #expect(PausedSection.elapsed(from: t0, to: t0.addingTimeInterval(75 * 60)) == "1 h 15 min")
+    }
+
+    @Test func test_menuBarDotFollowsRisk() {
+        #expect(StatusIcon.color(for: .low) == .systemGreen)
+        #expect(StatusIcon.color(for: .rising) == .systemYellow)
+        #expect(StatusIcon.color(for: .high) == .systemRed)
+    }
+}

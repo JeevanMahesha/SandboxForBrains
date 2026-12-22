@@ -1,7 +1,7 @@
 @if (isLoading() && pagedData().length === 0) {
   <div class="mt-5 flex flex-col gap-5">
     @for (card of skeletonRows; track $index) {
-      <div class="glass flex flex-col gap-3 rounded-2xl p-4">
+      <div class="surface flex flex-col gap-3 rounded-2xl p-4">
         <div class="flex items-center gap-3">
           <div hlmSkeleton class="size-10 rounded-lg"></div>
           <div class="flex flex-1 flex-col gap-2">
@@ -25,7 +25,7 @@
       <!-- The card is not itself a button (a button wrapping buttons and links is invalid). -->
       <div
         data-testid="profile-card"
-        class="glass has-[[data-card-view]:focus-visible]:ring-ring/50 relative flex cursor-pointer flex-col gap-3 overflow-hidden rounded-2xl p-4 has-[[data-card-view]:focus-visible]:ring-[3px] [&.pending>.contents>*]:opacity-60"
+        class="surface has-[[data-card-view]:focus-visible]:ring-ring/50 relative flex cursor-pointer flex-col gap-3 overflow-hidden rounded-2xl p-4 has-[[data-card-view]:focus-visible]:ring-[3px] [&.pending>.contents>*]:opacity-60"
         [class.pending]="!!pending"
         [class.delete-collapse]="pending?.phase === 'collapsing'"
       >

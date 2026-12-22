@@ -124,14 +124,14 @@ body::before {
   background-size: 18px 18px;
 }
 
-/* `glass` / `glass-strong` keep their names (used across templates); they are now solid surfaces. */
-@utility glass {
+/* Solid card (`surface`) and panel (`surface-strong`) backgrounds. */
+@utility surface {
   background-color: var(--card);
   border: 1px solid var(--border);
   box-shadow: 0 1px 0 oklch(0.2 0.02 270 / 4%);
 }
 
-@utility glass-strong {
+@utility surface-strong {
   background-color: var(--popover);
   border: 1px solid var(--border);
 }

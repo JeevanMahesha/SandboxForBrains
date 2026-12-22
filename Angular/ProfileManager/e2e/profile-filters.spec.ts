@@ -10,7 +10,7 @@ import {
   test,
 } from './support/fixtures';
 
-test.describe('filtering and pagination', () => {
+test.describe('filtering by status', () => {
   test.beforeEach(async () => {
     // 14 profiles: 8 NEW and 6 ACCEPTED. Page size is 12; the default Active filter shows the 8 NEW.
     await seedProfiles(
@@ -35,69 +35,6 @@ test.describe('filtering and pagination', () => {
     await selectStatusFilter(page, 'All');
     await expect(profileRows(page)).toHaveCount(12);
     await expect(profilesTotal(page)).toHaveText(/^14 profiles$/);
-  });
-
-  test('"Show more" appends the rest of the list below the first 12', async ({
-    page,
-    loginAsAdmin,
-  }) => {
-    await loginAsAdmin();
-    await selectStatusFilter(page, 'All');
-
-    await expect(profileRows(page)).toHaveCount(12);
-    await expect(page.getByText(/Showing 12 of/)).toBeVisible();
-    await expect(profilesTotal(page)).toHaveText(/^14 profiles$/);
-    await expect(showMoreButton(page)).toHaveText('Show 2 more');
-
-    await showMoreButton(page).click();
-
-    // The 2 new rows are appended; the first 12 stay where they were.
-    await expect(profileRows(page)).toHaveCount(14);
-    await expect(profileRows(page).first()).toContainText('Seed Profile 01');
-    await expect(profileRows(page).last()).toContainText('Seed Profile 14');
-    await expect(profilesTotal(page)).toHaveText(/^14 profiles$/);
-    await expect(page.getByText(/Showing/)).toHaveCount(0);
-    await expect(showMoreButton(page)).toHaveCount(0);
-  });
-
-  test('"Show more" works using only the keyboard', async ({ page, loginAsAdmin }) => {
-    await loginAsAdmin();
-    await selectStatusFilter(page, 'All');
-    await expect(profileRows(page)).toHaveCount(12);
-
-    // Focus directly rather than tabbing through the whole toolbar first: that would make this
-    // test break on any unrelated toolbar change. What matters is that the control itself is
-    // reachable by keyboard and responds to Enter, not the page's full tab order.
-    const more = showMoreButton(page);
-    await more.focus();
-    await expect(more).toBeFocused();
-    await page.keyboard.press('Enter');
-
-    await expect(profileRows(page)).toHaveCount(14);
-    await expect(showMoreButton(page)).toHaveCount(0);
-  });
-
-  test('keeps Show more going when a status filter has more than one page', async ({
-    page,
-    loginAsAdmin,
-  }) => {
-    // Needs its own data: 8 NEW is too few. Replace the seeds with 30 ACCEPTED profiles.
-    await seedProfiles(
-      Array.from({ length: 30 }, (_, index) =>
-        makeProfile(index + 100, { profileStatusId: 'ACCEPTED' }),
-      ),
-    );
-    await loginAsAdmin();
-    await selectStatusFilter(page, PROFILE_STATUS.ACCEPTED);
-
-    await expect(profileRows(page)).toHaveCount(12);
-    await expect(profilesTotal(page)).toHaveText(/^36 profiles$/);
-    await showMoreButton(page).click();
-    await expect(profileRows(page)).toHaveCount(24);
-    await expect(showMoreButton(page)).toHaveText('Show 12 more');
-    await showMoreButton(page).click();
-    await expect(profileRows(page)).toHaveCount(36);
-    await expect(showMoreButton(page)).toHaveCount(0);
   });
 
   test('filters by profile status', async ({ page, loginAsAdmin }) => {

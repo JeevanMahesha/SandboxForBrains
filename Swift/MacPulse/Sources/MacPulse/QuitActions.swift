@@ -20,7 +20,7 @@ enum QuitActions {
         guard canQuit(group) else { return }
 
         let alert = NSAlert()
-        alert.messageText = "Quit \(group.name)?"
+        alert.messageText = "Quit \(group.displayName)?"
         let count = group.pids.count
         alert.informativeText = "This will close \(count) process\(count == 1 ? "" : "es") using "
             + "\(formatBytes(group.memBytes)). Unsaved work may be lost."
@@ -37,7 +37,7 @@ enum QuitActions {
         }
     }
 
-    private static func terminate(_ group: ProcGroup, force: Bool) {
+    static func terminate(_ group: ProcGroup, force: Bool) {
         if let bundle = group.bundlePath {
             let matches = NSWorkspace.shared.runningApplications.filter { $0.bundleURL?.path == bundle }
             if !matches.isEmpty {
@@ -46,7 +46,11 @@ enum QuitActions {
             }
         }
         // Not a GUI app (e.g. a group of node processes): signal each pid we own.
+        // SIGCONT too, so a paused process can act on the SIGTERM.
         let signal = force ? SIGKILL : SIGTERM
-        for pid in group.pids { kill(pid, signal) }
+        for pid in group.pids {
+            kill(pid, signal)
+            kill(pid, SIGCONT)
+        }
     }
 }

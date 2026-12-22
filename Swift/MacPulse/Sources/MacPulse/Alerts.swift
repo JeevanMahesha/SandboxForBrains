@@ -31,11 +31,12 @@ struct PulseAlert: Equatable {
 
 /// Pure rule evaluation, so it is unit-testable. State is only the per-metric "high since / already fired" tracking.
 ///
-/// CPU, GPU, memory, swap, storage and battery use one 85% rule:
+/// CPU, GPU, memory, storage and battery use one 85% rule:
 /// - the metric must stay at or above 85% for `sustained` seconds (storage and battery react immediately),
 /// - it alerts once per crossing, and only re-arms after dropping below 80%,
 /// - storage, which can stay full for days, repeats as a reminder every 24 hours.
-/// Memory pressure (critical) and thermal state (serious or critical) are separate signals and stay as they were.
+/// Thermal state (serious or critical) is a separate signal. Swap and critical memory pressure are covered by
+/// `FreezeRisk`, which warns earlier and names the process tree to blame.
 struct AlertRules {
     var thresholdPercent = Threshold.alert
     var rearmPercent = Threshold.rearm
@@ -85,15 +86,10 @@ struct AlertRules {
         var alerts: [PulseAlert] = []
         let pct = { (v: Double) in Int(v.rounded()) }
         // Built lazily: only formatted when an alert is actually produced.
-        let memHog = { s.topMemory.map { "\($0.name) is using \(formatBytes($0.memBytes))." } ?? "" }
+        let memHog = { s.topMemory.map { "\($0.displayName) is using \(formatBytes($0.memBytes))." } ?? "" }
         let secs = Int(sustained)
 
-        // These two are level signals (returned every sample while true), so the engine rate-limits them.
-        if s.memory.pressure == .critical {
-            alerts.append(PulseAlert(id: "memory-pressure", title: "Memory pressure is critical",
-                                     body: "Your Mac may freeze. \(memHog())", cooldown: 600))
-        }
-
+        // A level signal (returned every sample while true), so the engine rate-limits it.
         if s.thermal == .serious || s.thermal == .critical {
             alerts.append(PulseAlert(id: "thermal", title: "Your Mac is overheating",
                                      body: "macOS is throttling performance. \(s.topCPU.map { "\($0.name) is the busiest app." } ?? "")",
@@ -117,15 +113,6 @@ struct AlertRules {
                                      body: "\(formatBytes(s.memory.used)) of \(formatBytes(s.memory.total)) in use. \(memHog())"))
         }
 
-        // Swap only counts once it is big enough to matter, so a tiny swap file can't trigger it.
-        // macOS grows the swap file in steps, which lowers the percentage without freeing anything, so
-        // swap only re-arms once it has emptied below the minimum size (value 0), not when it drops under 80%.
-        let swapPercent = s.memory.significantSwapPercent
-        if crossing("swap", value: swapPercent, now: s.date, sustained: 0, rearmBelow: 1) {
-            alerts.append(PulseAlert(id: "swap", title: "Swap is \(pct(swapPercent))% full",
-                                     body: "\(formatBytes(s.memory.swapUsed)) of \(formatBytes(s.memory.swapTotal)) swap used. \(memHog())"))
-        }
-
         if let storage = s.storage {
             let used = storage.usedFraction * 100
             if crossing("storage", value: used, now: s.date, sustained: 0, remindEvery: storageReminder) {
@@ -146,10 +133,42 @@ struct AlertRules {
     }
 }
 
+/// The freeze-risk notification and the paused-tree reminder, built as plain values so their wording is testable.
+struct FreezeAlert: Equatable {
+    static let treeCategory = "macpulse.freeze.tree"      // Pause tree, Quit tree
+    static let quitCategory = "macpulse.freeze.quit"      // Quit (an app, which can't be paused)
+    static let pausedCategory = "macpulse.paused"         // Resume, Quit tree
+
+    static let pauseAction = "pause"
+    static let quitAction = "quit"
+    static let resumeAction = "resume"
+
+    var title: String
+    var body: String
+    var category: String?
+    var groupId: String?
+
+    static func make(swapGrowth: UInt64, culprit: ProcGroup?, canPause: Bool) -> FreezeAlert {
+        var body = swapGrowth > 0 ? "Swap grew \(formatBytes(swapGrowth)) in 2 min." : "Memory pressure is critical."
+        if let culprit { body += " \(culprit.displayName) is using \(formatBytes(culprit.memBytes))." }
+        let category = culprit.map { canPause ? treeCategory : ($0.isApp ? quitCategory : nil) } ?? nil
+        return FreezeAlert(title: "Your Mac may freeze soon", body: body, category: category,
+                           groupId: category == nil ? nil : culprit?.id)
+    }
+
+    static func reminder(_ tree: PausedTree) -> FreezeAlert {
+        FreezeAlert(title: "\(tree.name) is still paused",
+                    body: "Paused for 15 min. Resume it once memory has calmed down, or quit it.",
+                    category: pausedCategory, groupId: tree.id)
+    }
+}
+
 /// Delivers alerts as native notifications. Only alerts that ask for a `cooldown` are rate-limited here.
 final class AlertEngine: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     private var rules = AlertRules()
     private var lastFired: [String: Date] = [:]
+    /// Called on the main actor with (action id, group id) when a notification button is clicked.
+    var onAction: (@MainActor (String, String) -> Void)?
 
     /// Whether `alert` should go out now, given when its id was last delivered.
     static func shouldDeliver(_ alert: PulseAlert, lastDelivered: Date?, now: Date) -> Bool {
@@ -166,6 +185,39 @@ final class AlertEngine: NSObject, UNUserNotificationCenterDelegate, @unchecked 
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        let pause = UNNotificationAction(identifier: FreezeAlert.pauseAction, title: "Pause tree")
+        let quitTree = UNNotificationAction(identifier: FreezeAlert.quitAction, title: "Quit tree", options: .destructive)
+        let quit = UNNotificationAction(identifier: FreezeAlert.quitAction, title: "Quit", options: .destructive)
+        let resume = UNNotificationAction(identifier: FreezeAlert.resumeAction, title: "Resume")
+        center.setNotificationCategories([
+            UNNotificationCategory(identifier: FreezeAlert.treeCategory, actions: [pause, quitTree], intentIdentifiers: []),
+            UNNotificationCategory(identifier: FreezeAlert.quitCategory, actions: [quit], intentIdentifiers: []),
+            UNNotificationCategory(identifier: FreezeAlert.pausedCategory, actions: [resume, quitTree], intentIdentifiers: []),
+        ])
+    }
+
+    func deliver(_ alert: FreezeAlert, id: String) {
+        guard canNotify else {
+            fputs("[alert] \(alert.title): \(alert.body)\n", stderr)
+            return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = alert.title
+        content.body = alert.body
+        content.sound = .default
+        if let category = alert.category { content.categoryIdentifier = category }
+        if let groupId = alert.groupId { content.userInfo = ["groupId": groupId] }
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "macpulse.\(id)", content: content, trigger: nil))
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let action = response.actionIdentifier
+        let groupId = response.notification.request.content.userInfo["groupId"] as? String
+        if let groupId, [FreezeAlert.pauseAction, FreezeAlert.quitAction, FreezeAlert.resumeAction].contains(action) {
+            Task { @MainActor [onAction] in onAction?(action, groupId) }
+        }
+        completionHandler()
     }
 
     func process(_ snapshot: Snapshot) {

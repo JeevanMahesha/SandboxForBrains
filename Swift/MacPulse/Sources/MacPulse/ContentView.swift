@@ -35,10 +35,23 @@ struct ContentView: View {
 
     @AppStorage("expanded.storage") private var storageOpen = false
     @AppStorage("expanded.battery") private var batteryOpen = false
+    /// Lets the Storage and Battery glass morph smoothly when they switch between side by side and stacked.
+    @Namespace private var glassSpace
 
     private var content: some View {
+        // One container for every glass card: they render together, and the 4 pt blend distance is
+        // smaller than the 8 pt gap, so neighbouring cards never melt into each other.
+        GlassEffectContainer(spacing: 4) { cards }
+            .padding(14)
+            .frame(width: 360)
+    }
+
+    private var cards: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
+            if monitor.risk.level != .low {
+                FreezeRiskBanner()
+            }
             if let s = monitor.snapshot {
                 cpuCard(s)
                 gpuCard(s)
@@ -50,18 +63,19 @@ struct ContentView: View {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                     : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
                 pair {
-                    storageCard(s)
-                    batteryCard(s)
+                    storageCard(s).glassEffectID("storage", in: glassSpace)
+                    batteryCard(s).glassEffectID("battery", in: glassSpace)
                 }
                 topAppsCard
+                if !monitor.trees.paused.isEmpty {
+                    PausedSection()
+                }
             } else {
                 ProgressView("Reading system stats…")
                     .frame(maxWidth: .infinity, minHeight: 200)
             }
             footer
         }
-        .padding(14)
-        .frame(width: 360)
     }
 
     // MARK: Header / footer
@@ -91,6 +105,7 @@ struct ContentView: View {
                 .controlSize(.small)
                 Spacer()
                 Button("Quit MacPulse") { NSApp.terminate(nil) }
+                    .buttonStyle(.glass)
                     .controlSize(.small)
             }
             Toggle("Compact menu bar item (CPU·RAM%)", isOn: $compactMenuBar)
@@ -236,10 +251,11 @@ struct ContentView: View {
             }
             ForEach(monitor.topGroups) { group in
                 ProcessRow(group: group, showMemory: monitor.sortByMemory)
+                    .environmentObject(monitor)
             }
         }
-        .padding(10)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 12).padding(.vertical, 11)
+        .glassEffect(.regular, in: .rect(cornerRadius: 16))
     }
 
     /// Bars turn orange from 70% and red from 85%; below that they keep their own color.
@@ -291,7 +307,7 @@ struct CollapsibleCard<Summary: View, Details: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button {
-                withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() }
+                withAnimation(.spring(duration: 0.4, bounce: 0.2)) { expanded.toggle() }
             } label: {
                 header
             }
@@ -304,9 +320,9 @@ struct CollapsibleCard<Summary: View, Details: View>: View {
                 details
             }
         }
-        .padding(10)
+        .padding(.horizontal, 12).padding(.vertical, 11)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
     }
 
     private var header: some View {
@@ -318,9 +334,9 @@ struct CollapsibleCard<Summary: View, Details: View>: View {
                 Label(badgeLabel ?? "\(Int(percent.rounded()))%", systemImage: "exclamationmark.triangle.fill")
                     .font(.caption2.bold())
                     .lineLimit(1)
-                    .padding(.horizontal, 4).padding(.vertical, 1)
-                    .background(Color.red.opacity(0.18), in: Capsule())
-                    .foregroundStyle(.red)
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .foregroundStyle(.white)
+                    .glassEffect(.regular.tint(.red), in: .capsule)
             }
             Spacer(minLength: 4)
             // The badge takes the value's place while a card is at the alert level, so narrow cards still fit.
@@ -407,6 +423,7 @@ struct SpeedTestSection: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Button(test.isRunning ? "Testing…" : "Run speed test") { test.start() }
+                    .buttonStyle(.glass)
                     .controlSize(.small)
                     .disabled(test.isRunning)
                 if test.isRunning { ProgressView().controlSize(.small) }
@@ -444,8 +461,8 @@ struct PressurePill: View {
         Text("Pressure: \(pressure.label)")
             .font(.caption.bold())
             .padding(.horizontal, 8).padding(.vertical, 2)
-            .background(color.opacity(0.2), in: Capsule())
             .foregroundStyle(color)
+            .glassEffect(.regular.tint(color.opacity(0.25)), in: .capsule)
     }
 }
 
@@ -471,7 +488,96 @@ struct Sparkline: View {
     }
 }
 
+/// Shown while freeze risk is Rising or High: why, who, and one-click Pause / Quit tree for the biggest pausable tree.
+struct FreezeRiskBanner: View {
+    @EnvironmentObject var monitor: Monitor
+
+    var body: some View {
+        let high = monitor.risk.level == .high
+        let color: Color = high ? .red : .orange
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: high ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
+                Text("Freeze risk: \(monitor.risk.level.label)").font(.subheadline.bold())
+                Spacer()
+            }
+            .foregroundStyle(color)
+            Text(reason).font(.caption).foregroundStyle(.secondary)
+            if let culprit = monitor.pausableCulprit {
+                HStack(spacing: 6) {
+                    Text("\(culprit.displayName) · \(formatBytes(culprit.memBytes))")
+                        .font(.caption.bold()).lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 4)
+                    Button("Pause") { monitor.pause(culprit) }
+                        .buttonStyle(.glass).controlSize(.small)
+                    Button("Quit tree") { monitor.quit(culprit) }
+                        .buttonStyle(.glass).controlSize(.small)
+                }
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular.tint(color.opacity(0.3)), in: .rect(cornerRadius: 16))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var reason: String {
+        var parts: [String] = []
+        if monitor.risk.swapGrowth > 0 { parts.append("Swap +\(formatBytes(monitor.risk.swapGrowth)) in 2 min") }
+        if let pressure = monitor.snapshot?.memory.pressure, pressure != .normal { parts.append("pressure \(pressure.label.lowercased())") }
+        return parts.isEmpty ? "Memory is getting tight" : parts.joined(separator: " · ")
+    }
+}
+
+/// Trees MacPulse has paused, with how long ago, Resume and Quit.
+struct PausedSection: View {
+    @EnvironmentObject var monitor: Monitor
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Paused", systemImage: "pause.circle.fill").font(.subheadline.bold())
+            // Refresh "paused 4 min" twice a minute even when nothing else changes.
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(monitor.trees.paused) { tree in
+                        HStack(spacing: 8) {
+                            Image(systemName: "pause.fill").foregroundStyle(.secondary).frame(width: 22)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(tree.name).lineLimit(1).truncationMode(.middle)
+                                Text("paused \(Self.elapsed(from: tree.pausedAt, to: context.date))")
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Resume") { monitor.resume(tree.id) }
+                                .buttonStyle(.glass).controlSize(.small)
+                            Button("Quit") { quit(tree) }
+                                .buttonStyle(.glass).controlSize(.small)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+    }
+
+    private func quit(_ tree: PausedTree) {
+        let group = monitor.group(tree.id) ?? ProcGroup(id: tree.id, name: tree.name, bundlePath: nil, pids: [],
+                                                       memBytes: 0, cpuPercent: 0, topChild: "")
+        monitor.quit(group)
+    }
+
+    static func elapsed(from start: Date, to now: Date) -> String {
+        let minutes = Int(now.timeIntervalSince(start) / 60)
+        if minutes < 1 { return "just now" }
+        if minutes < 60 { return "\(minutes) min" }
+        return "\(minutes / 60) h \(minutes % 60) min"
+    }
+}
+
 struct ProcessRow: View {
+    @EnvironmentObject var monitor: Monitor
     let group: ProcGroup
     let showMemory: Bool
 
@@ -479,13 +585,21 @@ struct ProcessRow: View {
         HStack(spacing: 8) {
             icon.frame(width: 22, height: 22)
             VStack(alignment: .leading, spacing: 1) {
-                Text(group.name).lineLimit(1)
+                Text(group.displayName).lineLimit(1)
                 Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
             Text(showMemory ? formatBytes(group.memBytes) : "\(Int(group.cpuPercent.rounded()))%")
                 .font(.body.monospacedDigit().bold())
+            if monitor.trees.isPaused(group.id) {
+                Text("Paused").font(.caption.bold()).foregroundStyle(.secondary)
+            } else if monitor.trees.canPause(group) {
+                Button("Pause") { monitor.pause(group) }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+            }
             Button("Quit") { QuitActions.confirmAndQuit(group) }
+                .buttonStyle(.glass)
                 .controlSize(.small)
                 .disabled(!QuitActions.canQuit(group))
         }

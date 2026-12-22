@@ -93,8 +93,15 @@ struct ProcGroup: Identifiable {
     var memBytes: UInt64
     var cpuPercent: Double
     var topChild: String
+    /// Set for a command-line tree (a process started by an app or a shell, plus its descendants).
+    var rootPid: Int32? = nil
+    /// Last part of the tree root's working directory, e.g. "SandboxForBrains".
+    var folder: String? = nil
 
     var isApp: Bool { bundlePath != nil }
+    var isCLITree: Bool { rootPid != nil }
+    /// "claude — SandboxForBrains" for a tree with a known folder, else just the name.
+    var displayName: String { folder.map { "\(name) — \($0)" } ?? name }
 }
 
 struct Snapshot {

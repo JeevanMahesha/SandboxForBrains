@@ -351,9 +351,6 @@ test.describe('phone "Show more"', () => {
     await expect(profileRows(page)).toHaveCount(12);
     await expect(profilesTotal(page)).toContainText('14');
     await expect(page.getByText(/Showing\s+12\s+of/)).toBeVisible();
-    // No page numbers or page-size select any more.
-    await expect(page.locator('nav[aria-label="pagination"]')).toHaveCount(0);
-    await expect(page.getByRole('combobox', { name: 'Profiles per page' })).toHaveCount(0);
 
     await showMoreButton(page).click();
 

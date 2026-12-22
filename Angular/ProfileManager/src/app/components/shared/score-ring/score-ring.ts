@@ -4,7 +4,7 @@ import { NOT_SPECIFIED_LABEL } from '../../../constant/common.const';
 /**
  * Circular star-match score; scores run 0–10 so the ring fill is `score * 10`%. Only the coloured
  * band is painted (its centre is masked out), so the hole shows whatever surface the ring sits on
- * (translucent glass card, drawer, login hero) instead of a flat disc.
+ * (card, drawer, login hero) instead of a flat disc.
  */
 @Component({
   selector: 'app-score-ring',

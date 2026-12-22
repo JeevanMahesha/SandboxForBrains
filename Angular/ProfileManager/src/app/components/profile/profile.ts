@@ -18,8 +18,6 @@ import { FormRoot } from '@angular/forms/signals';
 import { provideIcons } from '@ng-icons/core';
 import {
   lucideCheck,
-  lucideCopy,
-  lucideLoaderCircle,
   lucideMessageCircle,
   lucidePencil,
   lucidePhone,
@@ -89,8 +87,6 @@ import { createProfileForm } from './profile-form';
       lucidePlus,
       lucideTrash2,
       lucideCheck,
-      lucideLoaderCircle,
-      lucideCopy,
       lucidePhone,
       lucideMessageCircle,
       lucidePencil,

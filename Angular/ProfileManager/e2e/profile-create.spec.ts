@@ -107,7 +107,7 @@ test.describe('create profile', () => {
     ).toBeVisible();
   });
 
-  test('stores name and matrimony ID without stray spaces so exact search finds them', async ({
+  test('stores name and matrimony ID without stray spaces so ID and name search find them', async ({
     page,
     loginAsAdmin,
   }) => {
@@ -135,6 +135,12 @@ test.describe('create profile', () => {
     await page.getByPlaceholder('Search name, full ID or phone').press('Enter');
     await expect(profilesTotal(page)).toHaveText(/^1 profile$/);
     await expect(profileRows(page)).toHaveCount(1);
+    await expect(profileRows(page).first()).toContainText('Padded Name');
+
+    // Name search matches the start of the stored name: a leading space would hide it.
+    await page.getByPlaceholder('Search name, full ID or phone').fill('padd');
+    await page.getByPlaceholder('Search name, full ID or phone').press('Enter');
+    await expect(profilesTotal(page)).toHaveText(/^1 profile$/);
     await expect(profileRows(page).first()).toContainText('Padded Name');
   });
 

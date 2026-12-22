@@ -12,6 +12,7 @@ final class Monitor: ObservableObject {
     @Published var launchError: String?
 
     let speedTest = SpeedTest()
+    let trees = TreeControl()
     let cpuInfo = SystemMetrics.cpuInfo()
 
     /// Sampling interval: fast while the popover is open, slow in the background.
@@ -29,10 +30,14 @@ final class Monitor: ObservableObject {
     init() {
         launchAtLogin = SMAppService.mainApp.status == .enabled
         alerts.start()
+        trees.recoverAfterLaunch()   // anything still stopped from a crashed run
 
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.popoverOpen = true }
+        })
+        observers.append(center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.trees.resumeAll() }   // never leave a tree stopped behind us
         })
         observers.append(center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.popoverOpen = false }
@@ -76,6 +81,7 @@ final class Monitor: ObservableObject {
         let cutoff = snap.date.addingTimeInterval(-historyWindow)
         history.removeAll { $0.date < cutoff }
         alerts.process(snap)
+        trees.dropExited()
     }
 
     /// Top 5 groups for the current sort mode.

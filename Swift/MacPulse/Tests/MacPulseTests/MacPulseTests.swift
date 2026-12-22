@@ -459,3 +459,145 @@ struct FreezeRiskTests {
         #expect(risk.update(snap(swap: 0, pressure: .critical, at: 910, from: t0)).alert == false)
     }
 }
+
+@MainActor
+struct TreeControlTests {
+    /// A fake process table: pid -> start time, plus every signal sent.
+    final class FakeOS {
+        var starts: [Int32: UInt64] = [:]
+        var owners: [Int32: uid_t] = [:]
+        var sent: [(pid: Int32, sig: Int32)] = []
+        var ops: ProcessOps {
+            ProcessOps(startTime: { [unowned self] in starts[$0] },
+                       owner: { [unowned self] in owners[$0] ?? getuid() },
+                       signal: { [unowned self] pid, sig in sent.append((pid, sig)) })
+        }
+        func signals(_ sig: Int32) -> Set<Int32> { Set(sent.filter { $0.sig == sig }.map(\.pid)) }
+    }
+
+    private func store() -> UserDefaults {
+        let name = "macpulse.tests.\(UUID().uuidString)"
+        return UserDefaults(suiteName: name)!
+    }
+
+    private func tree(_ root: Int32, _ pids: [Int32]) -> ProcGroup {
+        ProcGroup(id: "tree:\(root)", name: "claude", bundlePath: nil, pids: pids, memBytes: 6 << 30,
+                  cpuPercent: 0, topChild: "node", rootPid: root, folder: "SandboxForBrains")
+    }
+
+    @Test func test_onlyCLITreesAndOwnNonAppProcessesCanBePaused() {
+        let os = FakeOS()
+        os.owners[50] = 0                                             // root-owned daemon
+        let control = TreeControl(ops: os.ops, store: store())
+        #expect(control.canPause(tree(12, [12, 13])))
+        let app = ProcGroup(id: "/Applications/Slack.app", name: "Slack", bundlePath: "/Applications/Slack.app",
+                            pids: [40], memBytes: 1, cpuPercent: 0, topChild: "Slack")
+        #expect(control.canPause(app) == false)                       // GUI apps: Quit only
+        let mine = ProcGroup(id: "proc:node", name: "node", bundlePath: nil, pids: [60], memBytes: 1, cpuPercent: 0, topChild: "node")
+        #expect(control.canPause(mine))
+        let daemon = ProcGroup(id: "proc:mds", name: "mds", bundlePath: nil, pids: [50], memBytes: 1, cpuPercent: 0, topChild: "mds")
+        #expect(control.canPause(daemon) == false)                    // not ours
+        let me = ProcGroup(id: "proc:MacPulse", name: "MacPulse", bundlePath: nil, pids: [getpid()], memBytes: 1, cpuPercent: 0, topChild: "MacPulse")
+        #expect(control.canPause(me) == false)                        // never ourselves
+    }
+
+    @Test func test_pauseStopsEveryProcessAndRemembersIt() {
+        let os = FakeOS()
+        os.starts = [12: 100, 13: 101]
+        let control = TreeControl(ops: os.ops, store: store())
+        control.pause(tree(12, [12, 13]))
+        #expect(os.signals(SIGSTOP) == [12, 13])
+        #expect(control.paused.count == 1)
+        #expect(control.paused.first?.name == "claude — SandboxForBrains")
+        #expect(control.isPaused("tree:12"))
+    }
+
+    @Test func test_resumeContinuesOnlyTheSameProcessesNotReusedPids() {
+        let os = FakeOS()
+        os.starts = [12: 100, 13: 101]
+        let control = TreeControl(ops: os.ops, store: store())
+        control.pause(tree(12, [12, 13]))
+        os.starts[13] = 999                                           // 13 exited and the pid was reused
+        control.resume("tree:12")
+        #expect(os.signals(SIGCONT) == [12])
+        #expect(control.paused.isEmpty)
+    }
+
+    @Test func test_resumeAlsoContinuesCurrentMembers() {
+        let os = FakeOS()
+        os.starts = [12: 100, 13: 101, 14: 102]
+        let control = TreeControl(ops: os.ops, store: store())
+        control.pause(tree(12, [12, 13]))
+        control.resume("tree:12", currentPids: [12, 13, 14])
+        #expect(os.signals(SIGCONT) == [12, 13, 14])
+    }
+
+    @Test func test_currentMembersAreSkippedWhenTheRootWasReused() {
+        let os = FakeOS()
+        os.starts = [12: 100, 13: 101]
+        let control = TreeControl(ops: os.ops, store: store())
+        control.pause(tree(12, [13, 12]))                             // root not first
+        os.starts[12] = 777                                           // root pid reused by another process
+        control.resume("tree:12", currentPids: [12, 13, 14])
+        #expect(os.signals(SIGCONT) == [13])
+    }
+
+    @Test func test_quitTerminatesThenContinuesSoStoppedProcessesCanExit() {
+        let os = FakeOS()
+        os.starts = [12: 100, 13: 101]
+        let control = TreeControl(ops: os.ops, store: store())
+        control.pause(tree(12, [12, 13]))
+        let stamps = control.quit(tree(12, [12, 13]))
+        #expect(os.signals(SIGTERM) == [12, 13])
+        #expect(os.signals(SIGCONT) == [12, 13])                      // a stopped process only handles SIGTERM once continued
+        #expect(control.paused.isEmpty)
+        os.starts[12] = nil                                           // 12 exited, 13 ignored SIGTERM
+        control.killSurvivors(stamps)
+        #expect(os.signals(SIGKILL) == [13])
+    }
+
+    @Test func test_pausedTreesSurviveACrashAndAreResumedOnLaunch() {
+        let os = FakeOS()
+        os.starts = [12: 100, 13: 101]
+        let defaults = store()
+        TreeControl(ops: os.ops, store: defaults).pause(tree(12, [12, 13]))   // then "crash"
+        os.starts[13] = 555                                                   // reused while we were down
+        let relaunched = TreeControl(ops: os.ops, store: defaults)
+        relaunched.recoverAfterLaunch()
+        #expect(os.signals(SIGCONT) == [12])
+        #expect(relaunched.paused.isEmpty)
+        #expect(TreeControl(ops: os.ops, store: defaults).paused.isEmpty)    // cleared from storage too
+    }
+
+    @Test func test_resumeAllOnQuit() {
+        let os = FakeOS()
+        os.starts = [12: 100, 20: 200]
+        let control = TreeControl(ops: os.ops, store: store())
+        control.pause(tree(12, [12]))
+        control.pause(tree(20, [20]))
+        control.resumeAll()
+        #expect(os.signals(SIGCONT) == [12, 20])
+        #expect(control.paused.isEmpty)
+    }
+
+    @Test func test_reminderAfterFifteenMinutesOnlyOnce() {
+        let os = FakeOS()
+        os.starts = [12: 100]
+        let control = TreeControl(ops: os.ops, store: store())
+        let t0 = Date()
+        control.pause(tree(12, [12]), at: t0)
+        #expect(control.dueReminders(now: t0.addingTimeInterval(14 * 60)).isEmpty)
+        #expect(control.dueReminders(now: t0.addingTimeInterval(15 * 60)).map(\.id) == ["tree:12"])
+        #expect(control.dueReminders(now: t0.addingTimeInterval(30 * 60)).isEmpty)
+    }
+
+    @Test func test_goneTreesAreDropped() {
+        let os = FakeOS()
+        os.starts = [12: 100]
+        let control = TreeControl(ops: os.ops, store: store())
+        control.pause(tree(12, [12]))
+        os.starts[12] = nil                                           // killed elsewhere
+        control.dropExited()
+        #expect(control.paused.isEmpty)
+    }
+}
